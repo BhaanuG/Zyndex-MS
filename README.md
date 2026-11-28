@@ -56,11 +56,13 @@
 
 - **Strict Cryptographic Perimeter**: Dynamic 4-digit TLS-relayed OTP authentication, multi-device session management with real-time active session monitoring, 24-hour trusted device recognition with daily midnight IST reset, single-session token version enforcement (`session_token_version`), and stateless HMAC-SHA256 JWT access tokens.
 
-- **Zero-Leakage In-Memory PDF Slicing**: Proprietary academic documents are sliced on-the-fly in heap memory via Apache PDFBox for unverified and evaluation tiers, preventing client-side retrieval of complete files.
+- **Zero-Leakage In-Memory PDF Slicing & Advanced Hardware Reader**: Proprietary academic documents are sliced on-the-fly in heap memory via Apache PDFBox for unverified and evaluation tiers, preventing client-side retrieval of complete files. The interactive in-browser PDF reader features persistent zoom across page turns, browser-style focal-point zoom for laptop trackpads (Ctrl+Wheel / 2-finger pinch) and touchscreens, and mobile horizontal swipe page transitions.
 
 - **Real-Time Telemetry Engine**: Continuous 15-second client heartbeat aggregation that accurately measures active reading duration, total unique readers, and concurrent live sessions.
 
-- **Dedicated UPI Checkout & Instant Reconciliation**: Dedicated multi-segment checkout route (`/Zyndex/User/:name/:email/Profile/Billing/:amount/Payment/:orderId/UTR/*`) featuring real-time analog clock hands with digital countdown (5-minute QR window, 10-minute UTR window), live UPI payment intent generation, bank UTR hold verification, browser-authenticated invoice viewer (`/Zyndex/Invoice/:id`), and administrative reconciliation portal.
+- **Dedicated UPI Checkout, 12-Hour Provisional Grace Period & Instant Reconciliation**: Dedicated multi-segment checkout route (`/Zyndex/User/:name/:email/Profile/Billing/:amount/Payment/:orderId/UTR/*`) featuring real-time analog clock hands with digital countdown (5-minute QR window, 10-minute UTR window), live UPI payment intent generation, automatic 12-hour instant provisional grace entitlement upon UTR submission, bank UTR hold verification, browser-authenticated invoice viewer (`/Zyndex/Invoice/:id`), and administrative reconciliation portal. Non-UPI rails (Cards, Net Banking, Wallets) are explicitly guarded under "Coming Soon" with simulated auto-settlement disabled.
+
+- **Unified Custom In-App Modal Dialog Framework**: Complete replacement of insecure native browser alert/confirm URL banners with unified, accessible, glassmorphic modal popups (`DialogContext`) across user and administrator workflows.
 
 ---
 
@@ -1320,6 +1322,12 @@ This section compiles all operational constraints, entitlement gates, pricing ta
 | **Strict Document DRM & Download Elimination** | Complete removal of offline file downloads for users and regular admins | `access-service/.../AccessController.java`, `content-service/.../ResourceController.java` | `check`, `download`, `createDownloadToken` | None | Blocks direct file downloads across users and regular admins. Ensures academic documents remain in-browser with secure streaming previews and watermarks. |
 | **Bidirectional Role Switching & Portal Stability** | Admin-to-User and User-to-Admin transitions increment session token version | `auth-service/.../UserController.java`, `AuthContext.jsx`, `redirectHelper.js` | `update`, `updateRole`, `resolveAuthRedirectPath` | Updates `users.session_token_version`, `users.role` | Immediately invalidates stale tokens holding obsolete roles. Clears cached redirect intents to prevent login bouncing loops and renders the designated portal smoothly. |
 | **Accurate Administrative Termination Modal** | Administrative force-logout surfaces dedicated Session Terminated modal with reason | `auth-service/.../AuthSupport.java`, `src/services/api/apiClient.js`, `SessionTimeoutModal.jsx` | `requireUser`, `apiClient.interceptors`, `SessionTimeoutModal` | Queries `users.is_terminated` | Dispatches `zyndex:session-expired` on HTTP 403 Forbidden with exact reason string instead of throwing unhandled 404 route errors to ErrorBoundary. |
+| **12-Hour Provisional Grace Period** | Submitting a 12-digit UTR immediately activates the chosen tier for 12 hours | `subscription-service/.../PaymentService.java`, `PaymentPage.jsx`, `Terms.jsx` | `submitUtrForReview`, `PaymentService` | Updates `subscriptions` and `payments` | Grants instantaneous access to higher-tier academic resources while banking statements are audited; automatically reverts to Free if rejected. |
+| **Single-Rail Active UPI Gateway** | Direct merchant UPI QR is the only active payment method; Cards, Net Banking, and Wallets are guarded | `PaymentPage.jsx`, `PaymentService.java` | `confirmSimulatedPayment`, `PaymentPage` | Prevents fake/simulated auto-settlement | Non-UPI gateways display accessible "Coming Soon" indicators, ensuring zero unverified payment activations across endpoints. |
+| **Persistent PDF Reader Zoom Across Pages** | Adjusting scale locks zoom magnification across page turns | `ResourceDetail.jsx`, `ResourceManagement.jsx` | `updatePdfScale`, `userHasCustomScaleRef` | Client-side viewer state | Prevents zoom from resetting on page turn, thumbnail click, or outline navigation; includes dedicated Reset Zoom control. |
+| **Browser-Style Focal Point Zoom & Gestures** | Laptop trackpad pinch (Ctrl+Wheel) and mobile 2-finger pinch zoom around cursor/fingers; swipe page turns | `ResourceDetail.jsx`, `ResourceManagement.jsx` | `handleWheel`, `handleTouchStart`, `handleTouchMove`, `handleTouchEnd` | Client-side viewer state | Centers zoom directly on pointed paragraph or diagram without jumping, and supports horizontal swipe page flips. |
+| **Unified Custom Modal Dialog Framework** | Replaced all native browser `window.alert` and `window.confirm` with in-app popups | `DialogContext.jsx`, `RootLayout.jsx`, all portal pages | `useDialog()`, `showDialog`, `confirmDialog` | Client-side modal state | Eliminates ugly browser URL dialogs (`http://... says OK/Cancel`) and URL spoofing risks, providing accessible, styled dialogs. |
+| **Responsive HTML Email Templates** | Converted plain text system emails to responsive, branded HTML templates | `subscription-service/.../PaymentService.java` | `sendAdminHoldNotificationEmail`, `sendPaymentStatusNotificationEmail` | None | Delivers modern, professional transactional emails with clear order summaries, status badges, and action buttons. |
 
 ---
 
@@ -2305,18 +2313,17 @@ stateDiagram-v2
 
    - If user clicks **Cancel Payment**, the payment status updates to `CANCELLED` and remains visible in audit records.
 
-3. **UTR Submission Window**:
+3. **UTR Submission Window & 12-Hour Instant Provisional Grace Period**:
 
    - When user clicks **I Have Paid**, the app transitions to the dedicated UTR submission URL:
      `/Zyndex/User/:name/:email/Profile/Billing/:amount/Payment/:orderId/UTR/:::::::::`
    - A 10-minute validity timer is initiated.
    - User enters their 12-digit bank reference UTR number.
-
    - Client dispatches `POST /api/payments/submit-utr`. Status transitions to **`REVIEW_REQUIRED`** (**In Hold**).
-
-   - Asynchronously triggers instant notification email to `Bhaanugali@gmail.com`.
-
+   - **Automatic 12-Hour Provisional Grace Access**: To prevent research disruption while statements are reconciled, the user immediately receives full access to their requested subscription tier for 12 hours. Upon administrator approval, the plan is marked fully active; if declined, it reverts safely to Free.
+   - Asynchronously triggers instant notification email to `Bhaanugali@gmail.com` with formatted HTML order and audit details.
    - If someone copies and pastes the payment URL after completion or cancellation, anti-tamper security renders the final order details rather than re-initiating the checkout session.
+   - **Active Payment Method Policy**: UPI QR is the actively supported payment method. Other payment tabs (Credit/Debit Cards, Net Banking, and Digital Wallets) are guarded under "Coming Soon" with unverified simulated payments strictly disabled.
 
 4. **Live Administrative Reconciliation**:
 
@@ -2993,7 +3000,11 @@ To make Zyndex easily understandable for students, educators, developers, resear
 
 - **How It Works in Plain English**: Developed by Mozilla, PDF.js is a community-standard JavaScript library that parses and renders Portable Document Format (PDF) files directly onto HTML5 `<canvas>` elements inside the web browser without requiring external plugins or Adobe Acrobat installations.
 
-- **Application in Zyndex**: Zyndex incorporates `pdfjs-dist` inside the student reading canvas (`ResourceDetail.jsx`). When `content-service` streams an authorized textbook stream or 10-page evaluation slice, `pdfjs-dist` dynamically renders the pages with vector-sharp High-DPI (`window.devicePixelRatio`) font rendering, page-zoom controls, a dedicated full-screen mode, an interactive left-side navigation sidebar supporting scrollable page thumbnails and Table of Contents (TOC) bookmarks, continuous unlimited page rotation (both clockwise and counter-clockwise with rotation angle badges), Single-Page and Two-Page (physical open book) spreads, and top-to-bottom Fit-to-Page and Fit-to-Width viewport sizing.
+- **Application in Zyndex**: Zyndex incorporates `pdfjs-dist` inside the student and admin reading canvases (`ResourceDetail.jsx` and `ResourceManagement.jsx`). When `content-service` streams an authorized textbook stream or preview slice, `pdfjs-dist` dynamically renders the pages with vector-sharp High-DPI (`window.devicePixelRatio`) font rendering. The viewer features:
+  - **Persistent Zoom Locked Across Pages**: Custom zoom levels set by scholars or admins persist across all page transitions and thumbnail jumps without resetting to default fit scale.
+  - **Browser-Style Focal Point Zoom**: Laptop trackpad pinches (`wheel` with `ctrlKey`) and mobile two-finger touches zoom directly centered around the cursor or finger focal coordinate, keeping targeted equations, code blocks, and diagrams in steady view.
+  - **Mobile Touch Gestures**: Smooth horizontal swipe left and right page turns with swipe thresholds for intuitive reading on touchscreens and smartphones.
+  - **Extended Canvas Controls**: Dedicated full-screen mode, an interactive left navigation sidebar supporting scrollable page thumbnails and Table of Contents (TOC) bookmarks, continuous unlimited page rotation (both clockwise and counter-clockwise with rotation angle badges), Single-Page and Two-Page (physical open book) spreads, and Fit-to-Page and Fit-to-Width viewport sizing.
 
 ---
 
