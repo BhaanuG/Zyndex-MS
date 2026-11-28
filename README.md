@@ -2620,29 +2620,29 @@ Statistics were calculated using a native filesystem audit executed across all s
 | Metric Category | Measured Quantity | Description & Character Breakdown |
 | :--- | :--- | :--- |
 | **Total Source Files** | **217 Files** | Application-owned source, configuration, template, and schema manifests |
-| **Total Folders / Directories** | **107 Folders** | Structured source modules, microservice packages, and asset directories |
-| **Total Lines of Code (LOC)** | **62,756 Lines** | Formatted newline-delimited source code lines |
-| **Total Word Count** | **234,880 Words** | Complete lexical words across application codebase |
-| **Overall Character Count** | **2,928,676 Characters** | Total byte stream character volume |
-| **Alphabets / Letters (`a-z, A-Z`)** | **1,552,989 Characters** | 53.03% of total character stream |
-| **Digits & Numbers (`0-9`)** | **70,121 Characters** | 2.39% of total character stream |
-| **Symbols, Operators & Punctuation** | **384,172 Characters** | 13.12% of total character stream (brackets, tags, operators) |
-| **Whitespace & Formatting (`\s`)** | **921,394 Characters** | 31.46% of total character stream (indentation, newlines) |
+| **Total Folders / Directories** | **105 Folders** | Structured source modules, microservice packages, and asset directories |
+| **Total Lines of Code (LOC)** | **63,701 Lines** | Formatted newline-delimited source code lines |
+| **Total Word Count** | **241,500 Words** | Complete lexical words across application codebase |
+| **Overall Character Count** | **2,939,008 Characters** | Total byte stream character volume |
+| **Alphabets / Letters (`a-z, A-Z`)** | **1,593,076 Characters** | 54.20% of total character stream |
+| **Digits & Numbers (`0-9`)** | **72,239 Characters** | 2.46% of total character stream |
+| **Symbols, Operators & Punctuation** | **391,861 Characters** | 13.33% of total character stream (brackets, tags, operators) |
+| **Whitespace & Formatting (`\s`)** | **881,832 Characters** | 30.00% of total character stream (indentation, newlines) |
 
 ### 17.3 Breakdown by File Extension & Domain
 
 | Extension | Category / Role | File Count | Line Count | Word Count | Character Count |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **`.jsx`** | React UI Components & Pages | **99 Files** | **34,259 Lines** | **124,007 Words** | **1,643,494 Chars** |
-| **`.java`** | Spring Boot Microservices Backend | **64 Files** | **11,206 Lines** | **46,165 Words** | **578,329 Chars** |
-| **`.js`** | JavaScript API Clients & Utilities | **17 Files** | **5,142 Lines** | **16,890 Words** | **183,060 Chars** |
-| **`.json`** | Package & Dependency Manifests | **3 Files** | **6,170 Lines** | **11,760 Words** | **189,705 Chars** |
-| **`.md`** | Technical Architecture Documentation | **6 Files** | **3,680 Lines** | **31,391 Words** | **264,774 Chars** |
-| **`.css`** | Tailwind CSS & Theme Stylesheets | **5 Files** | **913 Lines** | **2,053 Words** | **21,241 Chars** |
-| **`.yml / .yaml`** | Spring Cloud & Gateway Configurations| **14 Files** | **820 Lines** | **1,981 Words** | **27,384 Chars** |
-| **`.xml`** | Maven POM Multi-Module Descriptors | **8 Files** | **536 Lines** | **565 Words** | **19,777 Chars** |
-| **`.html`** | Single-Page Application Entry Root | **1 File** | **30 Lines** | **68 Words** | **912 Chars** |
-| **Overall Total** | **Full Stack Application** | **217 Files** | **62,756 Lines** | **234,880 Words** | **2,928,676 Chars** |
+| **`.jsx`** | React UI Components & Pages | **100 Files** | **35,079 Lines** | **128,173 Words** | **1,653,126 Chars** |
+| **`.java`** | Spring Boot Microservices Backend | **64 Files** | **11,388 Lines** | **48,040 Words** | **590,868 Chars** |
+| **`.js`** | JavaScript API Clients & Utilities | **17 Files** | **5,125 Lines** | **16,907 Words** | **178,200 Chars** |
+| **`.json`** | Package & Dependency Manifests | **3 Files** | **6,167 Lines** | **11,760 Words** | **183,551 Chars** |
+| **`.md`** | Technical Architecture Documentation | **6 Files** | **3,685 Lines** | **31,991 Words** | **266,295 Chars** |
+| **`.css`** | Tailwind CSS & Theme Stylesheets | **5 Files** | **909 Lines** | **2,053 Words** | **20,333 Chars** |
+| **`.yml / .yaml`** | Spring Cloud & Gateway Configurations| **13 Files** | **790 Lines** | **1,943 Words** | **26,503 Chars** |
+| **`.xml`** | Maven POM Multi-Module Descriptors | **8 Files** | **528 Lines** | **565 Words** | **19,249 Chars** |
+| **`.html`** | Single-Page Application Entry Root | **1 File** | **30 Lines** | **68 Words** | **883 Chars** |
+| **Overall Total** | **Full Stack Application** | **217 Files** | **63,701 Lines** | **241,500 Words** | **2,939,008 Chars** |
 
 ### 17.4 Academic Catalog Categories & Curated Disciplines
 
