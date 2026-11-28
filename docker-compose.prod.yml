@@ -11,7 +11,7 @@ services:
       MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-zyndex_secure_root_password_2026}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-zyndex_db}
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
@@ -34,7 +34,7 @@ services:
     container_name: zyndex-eureka
     restart: always
     ports:
-      - "8761:8761"
+      - "127.0.0.1:8761:8761"
     environment:
       SERVER_PORT: 8761
       EUREKA_CLIENT_REGISTER_WITH_EUREKA: "false"
