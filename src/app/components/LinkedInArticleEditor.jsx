@@ -160,7 +160,7 @@ export default function LinkedInArticleEditor({ value, onChange, placeholder = '
       </figure>
       <p><br></p>
     `;
-    document.execCommand('insertHTML', false, imageHtml);
+    document.execCommand('insertHTML', false, DOMPurify.sanitize(imageHtml));
     notifyChange();
   };
 
@@ -284,7 +284,7 @@ export default function LinkedInArticleEditor({ value, onChange, placeholder = '
 
     if (linkText) {
       const linkHtml = `<a href="${targetUrl}" target="_blank" rel="noopener noreferrer" class="text-orange-600 hover:text-orange-700 underline font-semibold transition-colors">${linkText}</a>`;
-      document.execCommand('insertHTML', false, linkHtml);
+      document.execCommand('insertHTML', false, DOMPurify.sanitize(linkHtml));
     } else {
       document.execCommand('createLink', false, targetUrl);
     }

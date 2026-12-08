@@ -43,7 +43,6 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
             "/api/auth/check-trusted-device",
             "/api/auth/trust-device",
             "/api/auth/untrust-device",
-            "/api/logs",
             "/api/health",
             "/api/feedback/contact",
             "/api/resources/categories",
@@ -75,6 +74,8 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
             headers.remove("X-User-Role");
             headers.remove("X-User-Email");
             headers.remove("X-User-Name");
+            headers.remove("X-Forwarded-For");
+            headers.remove("X-Real-IP");
         });
         requestBuilder.header("X-Gateway-Secret", gatewaySecret);
 

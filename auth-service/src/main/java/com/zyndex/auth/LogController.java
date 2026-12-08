@@ -154,6 +154,9 @@ public class LogController {
     public Map<String, Object> createLog(
             HttpServletRequest request,
             @RequestBody Map<String, Object> body) {
+        if (!"true".equalsIgnoreCase(request.getHeader("X-Internal-Service"))) {
+            auth.requirePrimaryAdmin(request);
+        }
         
         String service = AuthSupport.str(body.get("service"));
         String level = AuthSupport.str(body.get("level"));
