@@ -444,8 +444,8 @@ export function generateSingleInvoiceHtml(data) {
 }
 
 export function generateTotalStatementHtml(userData, payments = [], activeSub = null) {
-  const customerName = userData?.name || 'Valued Scholar';
-  const customerEmail = userData?.email || 'subscriber@scholarsphere.com';
+  const customerName = escapeHtml(userData?.name || 'Valued Scholar');
+  const customerEmail = escapeHtml(userData?.email || 'subscriber@scholarsphere.com');
   const statementId = `STMT-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
   const statementDate = new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -454,19 +454,19 @@ export function generateTotalStatementHtml(userData, payments = [], activeSub = 
 
   const rowsHtml = payments.map((pmt, idx) => {
     const pmtDate = new Date(pmt.created_at || pmt.createdAt || new Date()).toLocaleDateString('en-IN');
-    const pmtId = pmt.gateway_payment_id || pmt.gatewayPaymentId || pmt.id || 'N/A';
+    const pmtId = escapeHtml(pmt.gateway_payment_id || pmt.gatewayPaymentId || pmt.id || 'N/A');
     const amount = ((pmt.amount_paise || pmt.amountPaise || 0) / 100).toFixed(2);
-    const plan = pmt.plan_id ? pmt.plan_id.replace(/_/g, ' ') : (activeSub?.planName || 'Student Plus');
+    const plan = escapeHtml(pmt.plan_id ? pmt.plan_id.replace(/_/g, ' ') : (activeSub?.planName || 'Student Plus'));
     const statusClass = pmt.status === 'SUCCESS' ? 'status-success' : (pmt.status === 'FAILED' ? 'status-failed' : 'status-pending');
 
     return `
       <tr>
         <td style="color: #64748b; font-weight: 600;">${idx + 1}</td>
-        <td style="color: #475569;">${pmtDate}</td>
+        <td style="color: #475569;">${escapeHtml(pmtDate)}</td>
         <td style="font-family: monospace; font-size: 11px; font-weight: 600;">${pmtId}</td>
         <td><strong style="color: #0f172a;">${plan}</strong></td>
-        <td style="color: #475569;">${pmt.payment_method || 'UPI / Gateway'}</td>
-        <td><span class="status-tag ${statusClass}">${pmt.status}</span></td>
+        <td style="color: #475569;">${escapeHtml(pmt.payment_method || 'UPI / Gateway')}</td>
+        <td><span class="status-tag ${statusClass}">${escapeHtml(pmt.status)}</span></td>
         <td style="text-align: right; font-weight: 800; font-family: monospace;">₹${amount}</td>
       </tr>
     `;
@@ -709,8 +709,8 @@ export function generateTotalStatementHtml(userData, payments = [], activeSub = 
       </div>
       <div style="text-align: right;">
         <div style="font-size: 10px; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px;">CURRENT ENTITLEMENT</div>
-        <div style="font-size: 14px; font-weight: 800; color: #ea580c; margin-top: 2px;">${activeSub?.planName || activeSub?.plan_name || 'Active Subscriber'}</div>
-        <div style="font-size: 11px; color: #10b981; font-weight: 800;">Status: ${activeSub?.status || 'ACTIVE'}</div>
+        <div style="font-size: 14px; font-weight: 800; color: #ea580c; margin-top: 2px;">${escapeHtml(activeSub?.planName || activeSub?.plan_name || 'Active Subscriber')}</div>
+        <div style="font-size: 11px; color: #10b981; font-weight: 800;">Status: ${escapeHtml(activeSub?.status || 'ACTIVE')}</div>
       </div>
     </div>
 
@@ -728,7 +728,7 @@ export function generateTotalStatementHtml(userData, payments = [], activeSub = 
       </div>
       <div class="card">
         <div class="card-label">Billing Interval</div>
-        <div class="card-value" style="font-size: 15px; font-weight: 800;">${activeSub?.billingInterval || 'Monthly'}</div>
+        <div class="card-value" style="font-size: 15px; font-weight: 800;">${escapeHtml(activeSub?.billingInterval || 'Monthly')}</div>
         <div class="card-sub">Auto-Renewal Active</div>
       </div>
     </div>
