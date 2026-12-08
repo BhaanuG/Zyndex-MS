@@ -285,9 +285,13 @@ class ResourceController {
     }
 
     @GetMapping("/featured")
-    Object featured(@RequestParam(name = "limit", defaultValue = "6") int limit) {
+    Object featured(@RequestParam(name = "limit", defaultValue = "6") int limit, HttpServletRequest request) {
         limit = Math.min(Math.max(limit, 1), 20);
-        return jdbc.queryForList("SELECT * FROM resources ORDER BY COALESCE(updated_at, created_at) DESC LIMIT ?", limit)
+        String role = request.getHeader("X-User-Role");
+        String sql = "admin".equalsIgnoreCase(role)
+                ? "SELECT * FROM resources ORDER BY COALESCE(updated_at, created_at) DESC LIMIT ?"
+                : "SELECT * FROM resources WHERE (is_published IS NULL OR is_published = 1) ORDER BY COALESCE(updated_at, created_at) DESC LIMIT ?";
+        return jdbc.queryForList(sql, limit)
                 .stream().map(this::mapResourceWithDetails).toList();
     }
 
@@ -412,6 +416,11 @@ class ResourceController {
             HttpServletRequest request,
             @PathVariable("id") long id,
             @RequestBody(required = false) Map<String, Object> body) {
+        requireAdmin(request);
+        String userId = request.getHeader("X-User-Id");
+        if (userId == null || userId.isBlank()) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication required.");
+        }
         String email = request.getHeader("X-User-Email");
         boolean isPrimaryAdmin = email != null && email.equalsIgnoreCase(properties.mainAdminEmail());
         if (!isPrimaryAdmin) {
@@ -552,7 +561,11 @@ class ResourceController {
         if (accessDetails != null && accessDetails.containsKey("pageLimit") && file.getFileName().toString().toLowerCase().endsWith(".pdf")) {
             int pageLimit = Integer.parseInt(String.valueOf(accessDetails.get("pageLimit")));
             String originalName = file.getFileName().toString();
-            Path cachedSlice = file.resolveSibling(originalName.replace(".pdf", "_preview_" + pageLimit + ".pdf"));
+            String sliceName = originalName.replaceAll("(?i)\\.pdf$", "_preview_" + pageLimit + ".pdf");
+            Path cachedSlice = file.resolveSibling(sliceName);
+            if (cachedSlice.equals(file)) {
+                throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid preview cache path.");
+            }
 
             if (Files.exists(cachedSlice)) {
                 return ResponseEntity.ok()
@@ -905,11 +918,18 @@ class ResourceController {
     }
 
     private String storeFile(MultipartFile file) throws IOException {
-        Path dir = resolveUploadDirectory();
+        Path dir = resolveUploadDirectory().toAbsolutePath().normalize();
         Files.createDirectories(dir);
         String extension = StringUtils.getFilenameExtension(file.getOriginalFilename());
-        String name = UUID.randomUUID() + (extension == null ? "" : "." + extension);
-        Path targetPath = dir.resolve(name);
+        String safeExt = extension != null ? extension.toLowerCase().replaceAll("[^a-z0-9]", "") : "";
+        if (!safeExt.isEmpty() && !java.util.Set.of("pdf", "txt", "doc", "docx", "md").contains(safeExt)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Unsupported file extension.");
+        }
+        String name = UUID.randomUUID() + (safeExt.isEmpty() ? "" : "." + safeExt);
+        Path targetPath = dir.resolve(name).normalize();
+        if (!targetPath.startsWith(dir)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid file path.");
+        }
 
         // Save file directly
         file.transferTo(targetPath);

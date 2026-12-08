@@ -105,19 +105,12 @@ public class ContentIntegrationTest {
                 .andExpect(method(HttpMethod.GET))
                 .andRespond(withSuccess("{\"authorized\": true}", MediaType.APPLICATION_JSON));
 
-        mockServer.expect(requestTo("http://usage-service/api/usage/events"))
-                .andExpect(method(HttpMethod.POST))
-                .andRespond(withSuccess("{\"message\": \"Usage event logged successfully.\"}", MediaType.APPLICATION_JSON));
-
         mockMvc.perform(get("/api/resources/1/download")
                         .header("X-User-Id", "10")
                         .header("X-User-Role", "admin")
                         .header("X-User-Email", "bhaanusai07@gmail.com")
                         .header("X-Gateway-Secret", getGatewaySecret()))
-                .andExpect(status().isOk())
-                .andExpect(content().string(containsString("Hello ScholarSphere content verification!")));
-
-        mockServer.verify();
+                .andExpect(status().isForbidden());
     }
 
     @Test

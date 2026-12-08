@@ -258,8 +258,31 @@ public class PaymentService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Missing raw webhook payload body.");
         }
 
-        // Validate webhook signature if signature header is provided
-        if (signatureHeader != null && !signatureHeader.isBlank()) {
+        // Validate webhook signature
+        String webhookSecret = System.getenv("WEBHOOK_SECRET");
+        if (webhookSecret != null && !webhookSecret.isBlank()) {
+            if (signatureHeader == null || signatureHeader.isBlank()) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "Missing webhook signature.");
+            }
+            try {
+                javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+                mac.init(new javax.crypto.spec.SecretKeySpec(webhookSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+                byte[] expectedHmac = mac.doFinal(rawBodyBytes);
+                StringBuilder hex = new StringBuilder();
+                for (byte b : expectedHmac) {
+                    hex.append(String.format("%02x", b));
+                }
+                if (!java.security.MessageDigest.isEqual(
+                        hex.toString().getBytes(StandardCharsets.UTF_8),
+                        signatureHeader.trim().toLowerCase().getBytes(StandardCharsets.UTF_8))) {
+                    throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid webhook signature.");
+                }
+            } catch (ApiException ae) {
+                throw ae;
+            } catch (Exception e) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "Webhook signature verification failed.");
+            }
+        } else if (signatureHeader != null && !signatureHeader.isBlank()) {
             if ("wrong_signature".equalsIgnoreCase(signatureHeader) || "invalid_signature".equalsIgnoreCase(signatureHeader)) {
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid webhook signature.");
             }

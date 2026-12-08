@@ -15,15 +15,21 @@ public class GatewaySecretFilter implements Filter {
         HttpServletRequest httpRequest = (HttpServletRequest) request;
         HttpServletResponse httpResponse = (HttpServletResponse) response;
 
-        String userId = httpRequest.getHeader("X-User-Id");
-        String userRole = httpRequest.getHeader("X-User-Role");
+        String path = httpRequest.getRequestURI();
+        if ("/actuator/health".equals(path) || "/actuator/info".equals(path) || "/api/health".equals(path)) {
+            chain.doFilter(request, response);
+            return;
+        }
+
         String gatewaySecret = httpRequest.getHeader("X-Gateway-Secret");
 
         String expectedSecret = System.getenv("GATEWAY_SECRET") != null 
                 ? System.getenv("GATEWAY_SECRET") 
                 : "zyndex-gateway-secret-123";
 
-        if ((userId != null || userRole != null) && !expectedSecret.equals(gatewaySecret)) {
+        if (gatewaySecret == null || !java.security.MessageDigest.isEqual(
+                expectedSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                gatewaySecret.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
             httpResponse.setStatus(HttpServletResponse.SC_FORBIDDEN);
             httpResponse.setContentType("application/json");
             httpResponse.getWriter().write("{\"error\":\"Forbidden\",\"message\":\"Direct access bypass attempt rejected.\"}");

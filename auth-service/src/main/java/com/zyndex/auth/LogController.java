@@ -27,8 +27,8 @@ public class LogController {
             HttpServletRequest request,
             @RequestParam Map<String, String> query) {
         
-        // Admin authorization
-        auth.requireRole(auth.requireUser(request), "admin");
+        // Primary Admin authorization
+        auth.requirePrimaryAdmin(request);
 
         var page = sql.page(query);
         String service = query.getOrDefault("service", "").trim();

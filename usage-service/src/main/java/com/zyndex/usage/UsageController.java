@@ -1,5 +1,6 @@
 package com.zyndex.usage;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.*;
@@ -20,7 +21,7 @@ public class UsageController {
     }
 
     @PostMapping("/events")
-    public Map<String, Object> logEvent(@RequestBody Map<String, Object> body) {
+    public Map<String, Object> logEvent(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         Long userId = getLong(body.get("userId"));
         Long resourceId = getLong(body.get("resourceId"));
         String eventType = String.valueOf(body.getOrDefault("eventType", "VIEW")).toUpperCase();
@@ -28,6 +29,7 @@ public class UsageController {
         if (userId == null || resourceId == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "userId and resourceId are required.");
         }
+        requireOwnerOrAdmin(request, userId);
 
         if ("DOWNLOAD".equals(eventType)) {
             jdbc.update("INSERT INTO downloads (resource_id, user_id, downloaded_at) VALUES (?, ?, NOW())", resourceId, userId);
@@ -117,7 +119,9 @@ public class UsageController {
     public Map<String, Object> getUserDownloads(
             @PathVariable("userId") long userId,
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size) {
+            @RequestParam(name = "size", defaultValue = "10") int size,
+            HttpServletRequest request) {
+        requireOwnerOrAdmin(request, userId);
         int offset = page * size;
         var rows = jdbc.queryForList("""
                 SELECT resource_id, downloaded_at
@@ -132,7 +136,9 @@ public class UsageController {
     public Map<String, Object> getUserViews(
             @PathVariable("userId") long userId,
             @RequestParam(name = "page", defaultValue = "0") int page,
-            @RequestParam(name = "size", defaultValue = "10") int size) {
+            @RequestParam(name = "size", defaultValue = "10") int size,
+            HttpServletRequest request) {
+        requireOwnerOrAdmin(request, userId);
         int offset = page * size;
         var rows = jdbc.queryForList("""
             SELECT resource_id, MAX(viewed_at) AS viewed_at
@@ -154,14 +160,16 @@ public class UsageController {
     }
 
     @GetMapping("/stats/user/{userId}")
-    public Map<String, Object> getUserStats(@PathVariable("userId") long userId) {
+    public Map<String, Object> getUserStats(@PathVariable("userId") long userId, HttpServletRequest request) {
+        requireOwnerOrAdmin(request, userId);
         long downloads = jdbc.queryForObject("SELECT COUNT(*) FROM downloads WHERE user_id = ?", Long.class, userId);
         long views = jdbc.queryForObject("SELECT COUNT(*) FROM resource_views WHERE user_id = ?", Long.class, userId);
         return Map.of("downloads", downloads, "views", views);
     }
 
     @GetMapping("/views/user/{userId}/today")
-    public Map<String, Object> getViewsToday(@PathVariable("userId") long userId) {
+    public Map<String, Object> getViewsToday(@PathVariable("userId") long userId, HttpServletRequest request) {
+        requireOwnerOrAdmin(request, userId);
         List<Long> resourceIds = jdbc.queryForList("""
                 SELECT DISTINCT resource_id 
                 FROM resource_views 
@@ -171,7 +179,8 @@ public class UsageController {
     }
 
     @GetMapping("/metrics")
-    public Map<String, Object> getMetrics() {
+    public Map<String, Object> getMetrics(HttpServletRequest request) {
+        requireAdmin(request);
         long totalDownloads = jdbc.queryForObject("SELECT COUNT(*) FROM downloads", Long.class);
         long totalViews = jdbc.queryForObject("SELECT COUNT(*) FROM resource_views", Long.class);
         List<Map<String, Object>> popularDownloads = jdbc.queryForList("""
@@ -192,7 +201,7 @@ public class UsageController {
     }
 
     @PostMapping("/records")
-    public Map<String, Object> logDuration(@RequestBody Map<String, Object> body) {
+    public Map<String, Object> logDuration(@RequestBody Map<String, Object> body, HttpServletRequest request) {
         Long userId = getLong(body.get("userId"));
         Long contentId = getLong(body.get("contentId"));
         if (contentId == null) {
@@ -205,6 +214,7 @@ public class UsageController {
         if (userId == null || contentId == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "userId and contentId are required.");
         }
+        requireOwnerOrAdmin(request, userId);
 
         // Check if there is an existing usage entry for this user and resource created within the last 30 minutes
         List<Map<String, Object>> recentUsages = jdbc.queryForList(
@@ -242,12 +252,14 @@ public class UsageController {
     }
 
     @GetMapping("/records/user/{userId}")
-    public List<Map<String, Object>> getUserRecords(@PathVariable("userId") long userId) {
+    public List<Map<String, Object>> getUserRecords(@PathVariable("userId") long userId, HttpServletRequest request) {
+        requireOwnerOrAdmin(request, userId);
         return jdbc.queryForList("SELECT usage_id, user_id, content_id, duration, created_at FROM usages WHERE user_id = ? ORDER BY created_at DESC", userId);
     }
 
     @GetMapping("/engagement/analytics")
-    public Map<String, Object> getEngagementAnalytics() {
+    public Map<String, Object> getEngagementAnalytics(HttpServletRequest request) {
+        requireAdmin(request);
         Long totalMinutes = jdbc.queryForObject("SELECT COALESCE(SUM(duration), 0) FROM usages", Long.class);
         Long totalSessions = jdbc.queryForObject("SELECT COUNT(*) FROM usages", Long.class);
         Long uniqueReaders = jdbc.queryForObject("SELECT COUNT(DISTINCT user_id) FROM usages", Long.class);
@@ -521,6 +533,30 @@ public class UsageController {
             return Long.parseLong(String.valueOf(obj));
         } catch (Exception e) {
             return null;
+        }
+    }
+
+    private void requireOwnerOrAdmin(HttpServletRequest request, long targetUserId) {
+        if ("true".equalsIgnoreCase(request.getHeader("X-Internal-Service"))) {
+            return;
+        }
+        String role = request.getHeader("X-User-Role");
+        if ("admin".equalsIgnoreCase(role)) {
+            return;
+        }
+        String userIdHeader = request.getHeader("X-User-Id");
+        if (userIdHeader == null || !userIdHeader.equals(String.valueOf(targetUserId))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Access denied.");
+        }
+    }
+
+    private void requireAdmin(HttpServletRequest request) {
+        if ("true".equalsIgnoreCase(request.getHeader("X-Internal-Service"))) {
+            return;
+        }
+        String role = request.getHeader("X-User-Role");
+        if (!"admin".equalsIgnoreCase(role)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Admin access required.");
         }
     }
 }

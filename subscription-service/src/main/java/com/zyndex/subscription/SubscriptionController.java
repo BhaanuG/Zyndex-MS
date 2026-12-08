@@ -372,8 +372,10 @@ public class SubscriptionController {
     @GetMapping("/admin/payments")
     public List<Map<String, Object>> getAdminPayments(HttpServletRequest request) {
         String role = request.getHeader("X-User-Role");
-        if (role == null || !role.equalsIgnoreCase("admin")) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Admin privileges required.");
+        String email = request.getHeader("X-User-Email");
+        String mainAdminEmail = System.getenv("MAIN_ADMIN_EMAIL") != null ? System.getenv("MAIN_ADMIN_EMAIL") : "Bhaanugali@gmail.com";
+        if (role == null || !role.equalsIgnoreCase("admin") || email == null || !email.equalsIgnoreCase(mainAdminEmail)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Primary Admin privileges required.");
         }
         return paymentService.getAllPaymentsForAdmin();
     }
@@ -384,8 +386,10 @@ public class SubscriptionController {
             @PathVariable("paymentId") String paymentId,
             @RequestBody Map<String, Object> body) {
         String role = request.getHeader("X-User-Role");
-        if (role == null || !role.equalsIgnoreCase("admin")) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "Admin privileges required.");
+        String email = request.getHeader("X-User-Email");
+        String mainAdminEmail = System.getenv("MAIN_ADMIN_EMAIL") != null ? System.getenv("MAIN_ADMIN_EMAIL") : "Bhaanugali@gmail.com";
+        if (role == null || !role.equalsIgnoreCase("admin") || email == null || !email.equalsIgnoreCase(mainAdminEmail)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Primary Admin privileges required.");
         }
         String action = body.get("action") != null ? String.valueOf(body.get("action")) : "CONFIRM";
         String adminUtr = body.get("utr") != null ? String.valueOf(body.get("utr")) : null;

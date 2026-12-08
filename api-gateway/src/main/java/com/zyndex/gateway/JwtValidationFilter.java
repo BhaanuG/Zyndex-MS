@@ -67,9 +67,18 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
 
         // Strip client-supplied security headers to prevent HTTP header spoofing and inject Gateway Secret
         ServerHttpRequest.Builder requestBuilder = request.mutate();
+        requestBuilder.headers(headers -> {
+            headers.remove("X-Gateway-Secret");
+            headers.remove("X-Internal-Service");
+            headers.remove("X-Internal-Secret");
+            headers.remove("X-User-Id");
+            headers.remove("X-User-Role");
+            headers.remove("X-User-Email");
+            headers.remove("X-User-Name");
+        });
         requestBuilder.header("X-Gateway-Secret", gatewaySecret);
 
-        // Resolve client real IP from gateway remote address or existing forwarded header
+        // Resolve client real IP from gateway remote address
         String clientIp = null;
         if (request.getRemoteAddress() != null && request.getRemoteAddress().getAddress() != null) {
             clientIp = request.getRemoteAddress().getAddress().getHostAddress();
@@ -78,26 +87,9 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
                 clientIp = "127.0.0.1";
             }
         }
-        String existingForwarded = request.getHeaders().getFirst("X-Forwarded-For");
-        if (existingForwarded != null && !existingForwarded.isBlank() && !"unknown".equalsIgnoreCase(existingForwarded)) {
-            clientIp = existingForwarded.split(",")[0].trim();
-        }
         if (clientIp != null && !clientIp.isBlank()) {
             requestBuilder.header("X-Forwarded-For", clientIp);
             requestBuilder.header("X-Real-IP", clientIp);
-        }
-
-        if (request.getHeaders().containsKey("X-User-Id")) {
-            requestBuilder.headers(headers -> headers.remove("X-User-Id"));
-        }
-        if (request.getHeaders().containsKey("X-User-Role")) {
-            requestBuilder.headers(headers -> headers.remove("X-User-Role"));
-        }
-        if (request.getHeaders().containsKey("X-User-Email")) {
-            requestBuilder.headers(headers -> headers.remove("X-User-Email"));
-        }
-        if (request.getHeaders().containsKey("X-User-Name")) {
-            requestBuilder.headers(headers -> headers.remove("X-User-Name"));
         }
 
         request = requestBuilder.build();

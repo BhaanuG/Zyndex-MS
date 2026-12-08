@@ -4,6 +4,8 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,9 +21,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class OtpController {
     private static final long OTP_TTL_SECONDS = 120; // 120 seconds (2 minutes) validity
+    private static final long SEND_COOLDOWN_SECONDS = 15;
+    private static final int MAX_SENDS_PER_WINDOW = 5;
+    private static final long SEND_WINDOW_SECONDS = 600;
     private static final SecureRandom RANDOM = new SecureRandom();
     private final Map<String, OtpRecord> otps = new ConcurrentHashMap<>();
-    private final Map<String, Instant> verifiedOtps = new ConcurrentHashMap<>();
+    private final Map<String, VerifiedOtp> verifiedOtps = new ConcurrentHashMap<>();
+    private final Map<String, Deque<Instant>> sendHistory = new ConcurrentHashMap<>();
     private final JavaMailSender mailSender;
     private final AppProperties properties;
     private final AuthSupport auth;
@@ -65,6 +71,10 @@ class OtpController {
             throw new ApiException(HttpStatus.NOT_FOUND, "No account was found with this email address.");
         }
 
+        String rateKey = key(email, role);
+        enforceSendRateLimit(rateKey);
+
+        String normalizedPurpose = normalizePurpose(purpose);
         String otp = String.valueOf(1000 + RANDOM.nextInt(9000));
         String username = AuthSupport.str(body.get("name"));
         if (username.isBlank()) {
@@ -82,7 +92,7 @@ class OtpController {
             userRoleLabel = role.equalsIgnoreCase("admin") ? "Administrator" : "Student / Scholar";
         }
 
-        otps.put(key(email, role), new OtpRecord(otp, Instant.now().plusSeconds(OTP_TTL_SECONDS), 0));
+        otps.put(rateKey, new OtpRecord(otp, Instant.now().plusSeconds(OTP_TTL_SECONDS), 0, normalizedPurpose));
         
         boolean emailDispatched = false;
         String emailError = null;
@@ -183,6 +193,8 @@ class OtpController {
         }
         String recordKey = role.isBlank() ? findKey(email) : key(email, role);
         OtpRecord record = recordKey == null ? null : otps.get(recordKey);
+        String requestedPurpose = normalizePurpose(AuthSupport.str(body.get("purpose")).isBlank()
+                ? AuthSupport.str(body.get("action")) : AuthSupport.str(body.get("purpose")));
         if (record == null) {
             try {
                 auth.jdbc.update(
@@ -228,8 +240,12 @@ class OtpController {
             }
             throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid 4-digit OTP. " + remainingAttempts + " attempt" + (remainingAttempts == 1 ? "" : "s") + " remaining.");
         }
+        if (!requestedPurpose.equals("AUTHENTICATION") && !record.purpose.equals(requestedPurpose)
+                && !record.purpose.equals("RESEND")) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP was not issued for this action.");
+        }
         otps.remove(recordKey);
-        verifiedOtps.put(recordKey, Instant.now().plusSeconds(OTP_TTL_SECONDS));
+        verifiedOtps.put(recordKey, new VerifiedOtp(Instant.now().plusSeconds(OTP_TTL_SECONDS), record.purpose));
         try {
             auth.jdbc.update(
                 "INSERT INTO system_logs (timestamp, service, level, action, actor_email, details, ip_address, status) " +
@@ -242,9 +258,60 @@ class OtpController {
     }
 
     boolean consumeVerifiedOtp(String email, String role) {
+        return consumeVerifiedOtp(email, role, null);
+    }
+
+    boolean consumeVerifiedOtp(String email, String role, String expectedPurpose) {
         String recordKey = key(email, role);
-        Instant verifiedUntil = verifiedOtps.remove(recordKey);
-        return verifiedUntil != null && Instant.now().isBefore(verifiedUntil);
+        VerifiedOtp verified = verifiedOtps.remove(recordKey);
+        if (verified == null || !Instant.now().isBefore(verified.expiresAt)) {
+            return false;
+        }
+        if (expectedPurpose != null && !expectedPurpose.isBlank()
+                && !verified.purpose.equals(normalizePurpose(expectedPurpose))
+                && !verified.purpose.equals("RESEND")) {
+            return false;
+        }
+        return true;
+    }
+
+    private void enforceSendRateLimit(String rateKey) {
+        Instant now = Instant.now();
+        Deque<Instant> history = sendHistory.computeIfAbsent(rateKey, k -> new ArrayDeque<>());
+        synchronized (history) {
+            while (!history.isEmpty() && history.peekFirst().isBefore(now.minusSeconds(SEND_WINDOW_SECONDS))) {
+                history.pollFirst();
+            }
+            if (!history.isEmpty() && history.peekLast().isAfter(now.minusSeconds(SEND_COOLDOWN_SECONDS))) {
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Please wait a few seconds before requesting another OTP.");
+            }
+            if (history.size() >= MAX_SENDS_PER_WINDOW) {
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many OTP requests. Please try again later.");
+            }
+            history.addLast(now);
+        }
+    }
+
+    private String normalizePurpose(String purpose) {
+        String p = purpose == null ? "" : purpose.trim().toUpperCase();
+        return switch (p) {
+            case "SIGNUP", "REGISTER", "REGISTRATION" -> "SIGNUP";
+            case "PASSWORD_RESET", "RESET" -> "PASSWORD_RESET";
+            case "PASSWORD_CHANGE", "CHANGE_PASSWORD" -> "PASSWORD_CHANGE";
+            case "ACCOUNT_DELETION", "DELETE_ACCOUNT" -> "ACCOUNT_DELETION";
+            case "RESEND", "RESEND_OTP" -> "RESEND";
+            default -> "AUTHENTICATION";
+        };
+    }
+
+    private static final class VerifiedOtp {
+        final Instant expiresAt;
+        final String purpose;
+
+        VerifiedOtp(Instant expiresAt, String purpose) {
+            this.expiresAt = expiresAt;
+            this.purpose = purpose;
+        }
     }
 
     private String findKey(String email) {
@@ -636,11 +703,13 @@ class OtpController {
         final String otp;
         final Instant expiresAt;
         int attempts;
+        final String purpose;
 
-        OtpRecord(String otp, Instant expiresAt, int attempts) {
+        OtpRecord(String otp, Instant expiresAt, int attempts, String purpose) {
             this.otp = otp;
             this.expiresAt = expiresAt;
             this.attempts = attempts;
+            this.purpose = purpose;
         }
     }
 }

@@ -37,4 +37,7 @@ spring-backend/*.log
 dist.tar.gz
 *.tar.gz
 
+# Security audit output
+security-audit-output/
+
 

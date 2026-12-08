@@ -65,7 +65,7 @@ export default function LinkedInArticleEditor({ value, onChange, placeholder = '
   useEffect(() => {
     if (editorRef.current && editorRef.current.innerHTML !== value) {
       if (document.activeElement !== editorRef.current) {
-        editorRef.current.innerHTML = value || '';
+        editorRef.current.innerHTML = DOMPurify.sanitize(value || '');
       }
     }
   }, [value]);

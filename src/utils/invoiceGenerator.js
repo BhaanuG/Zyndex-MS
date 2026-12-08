@@ -10,18 +10,34 @@ const ZYNDEX_BOOK_SVG = `
 </svg>
 `;
 
+const escapeHtml = (str) => String(str ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
+
 export function generateSingleInvoiceHtml(data) {
   const {
-    id = 'PAY_' + Math.random().toString(36).substring(2, 10).toUpperCase(),
-    orderId = 'order_' + Math.random().toString(36).substring(2, 12),
-    date = new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
-    planName = 'Student Plus',
+    id: rawId = 'PAY_' + Math.random().toString(36).substring(2, 10).toUpperCase(),
+    orderId: rawOrderId = 'order_' + Math.random().toString(36).substring(2, 12),
+    date: rawDate = new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
+    planName: rawPlanName = 'Student Plus',
     amount = '199.00',
-    customerName = 'Valued Scholar',
-    customerEmail = 'subscriber@scholarsphere.com',
-    paymentMethod = 'UPI',
-    status = 'SUCCESS'
+    customerName: rawCustomerName = 'Valued Scholar',
+    customerEmail: rawCustomerEmail = 'subscriber@scholarsphere.com',
+    paymentMethod: rawPaymentMethod = 'UPI',
+    status: rawStatus = 'SUCCESS'
   } = data;
+
+  const id = escapeHtml(rawId);
+  const orderId = escapeHtml(rawOrderId);
+  const date = escapeHtml(rawDate);
+  const planName = escapeHtml(rawPlanName);
+  const customerName = escapeHtml(rawCustomerName);
+  const customerEmail = escapeHtml(rawCustomerEmail);
+  const paymentMethod = escapeHtml(rawPaymentMethod);
+  const status = escapeHtml(rawStatus);
 
   const numAmount = parseFloat(amount) || 0;
   const baseAmount = (numAmount / 1.18).toFixed(2);

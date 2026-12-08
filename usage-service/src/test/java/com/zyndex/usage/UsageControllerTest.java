@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 import java.util.Map;
 
@@ -22,9 +23,15 @@ class UsageControllerTest {
         controller = new UsageController(jdbc);
     }
 
+    private MockHttpServletRequest userRequest(long userId) {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader("X-User-Id", String.valueOf(userId));
+        return req;
+    }
+
     @Test
     void logEventThrowsBadRequestWhenParamsMissing() {
-        assertThatThrownBy(() -> controller.logEvent(Map.of("eventType", "VIEW")))
+        assertThatThrownBy(() -> controller.logEvent(Map.of("eventType", "VIEW"), userRequest(1L)))
                 .isInstanceOf(ApiException.class)
                 .hasFieldOrPropertyWithValue("status", HttpStatus.BAD_REQUEST);
     }
@@ -36,7 +43,7 @@ class UsageControllerTest {
                 "resourceId", 2L,
                 "eventType", "VIEW"
         );
-        controller.logEvent(body);
+        controller.logEvent(body, userRequest(1L));
         verify(jdbc).update("INSERT INTO resource_views (resource_id, user_id, viewed_at) VALUES (?, ?, NOW())", 2L, 1L);
     }
 
@@ -47,7 +54,7 @@ class UsageControllerTest {
                 "resourceId", 2L,
                 "eventType", "DOWNLOAD"
         );
-        controller.logEvent(body);
+        controller.logEvent(body, userRequest(1L));
         verify(jdbc).update("INSERT INTO downloads (resource_id, user_id, downloaded_at) VALUES (?, ?, NOW())", 2L, 1L);
     }
 }

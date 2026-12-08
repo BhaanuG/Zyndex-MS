@@ -37,6 +37,10 @@ public class AccessController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "userId is required.");
         }
 
+        if ("DOWNLOAD".equalsIgnoreCase(permission)) {
+            return Map.of("authorized", false, "reason", "Downloads are strictly prohibited for user and regular admins.");
+        }
+
         // If user is admin, they are automatically authorized with full bypass
         if ("admin".equalsIgnoreCase(role)) {
             return Map.of("authorized", true);
@@ -251,7 +255,12 @@ public class AccessController {
     }
 
     @GetMapping("/entitlements/user/{userId}")
-    public List<Map<String, Object>> listUserEntitlements(@PathVariable("userId") long userId) {
+    public List<Map<String, Object>> listUserEntitlements(@PathVariable("userId") long userId, HttpServletRequest request) {
+        String callerId = request.getHeader("X-User-Id");
+        String callerRole = request.getHeader("X-User-Role");
+        if (!"admin".equalsIgnoreCase(callerRole) && (callerId == null || !callerId.equals(String.valueOf(userId)))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Access denied.");
+        }
         return jdbc.queryForList("SELECT * FROM access_entitlements WHERE user_id = ? ORDER BY created_at DESC", userId);
     }
 
