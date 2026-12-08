@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.client.RestTemplate;
 
 import java.util.Map;
@@ -28,15 +29,21 @@ class AccessControllerTest {
         controller = new AccessController(jdbc, restTemplate);
     }
 
+    private MockHttpServletRequest roleRequest(String role) {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader("X-User-Role", role);
+        return req;
+    }
+
     @Test
     void checkUserAdminIsAlwaysAuthorized() {
-        Map<String, Object> res = controller.check(1L, 2L, "READ", "admin", "", "", "FREE");
+        Map<String, Object> res = controller.check(roleRequest("admin"), 1L, 2L, "READ", "admin", "", "", "FREE");
         assertThat(res.get("authorized")).isEqualTo(true);
     }
 
     @Test
     void checkThrowsBadRequestWhenUserIdIsNull() {
-        assertThatThrownBy(() -> controller.check(null, 2L, "READ", "user", "", "", "FREE"))
+        assertThatThrownBy(() -> controller.check(roleRequest("user"), null, 2L, "READ", "user", "", "", "FREE"))
                 .isInstanceOf(ApiException.class)
                 .hasFieldOrPropertyWithValue("status", HttpStatus.BAD_REQUEST);
     }
@@ -46,7 +53,7 @@ class AccessControllerTest {
         when(jdbc.queryForObject(any(String.class), eq(Integer.class), eq(1L), eq(2L), eq("READ")))
                 .thenReturn(1);
 
-        Map<String, Object> res = controller.check(1L, 2L, "READ", "user", "", "", "FREE");
+        Map<String, Object> res = controller.check(roleRequest("user"), 1L, 2L, "READ", "user", "", "", "FREE");
         assertThat(res.get("authorized")).isEqualTo(true);
     }
 
@@ -55,7 +62,7 @@ class AccessControllerTest {
         when(jdbc.queryForObject(any(String.class), eq(Integer.class), eq(1L), eq(2L), eq("READ")))
                 .thenReturn(0);
 
-        Map<String, Object> res = controller.check(1L, 2L, "READ", "user", "Physics", "TEXTBOOK", "STUDENT_BASIC");
+        Map<String, Object> res = controller.check(roleRequest("user"), 1L, 2L, "READ", "user", "Physics", "TEXTBOOK", "STUDENT_BASIC");
         assertThat(res.get("authorized")).isEqualTo(true);
         assertThat(res.get("pageLimit")).isEqualTo(7);
         assertThat(res.get("previewOnly")).isEqualTo(true);

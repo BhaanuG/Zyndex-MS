@@ -25,6 +25,7 @@ public class AccessController {
 
     @GetMapping("/check")
     public Map<String, Object> check(
+            HttpServletRequest request,
             @RequestParam(name = "userId", required = false) Long userId,
             @RequestParam(name = "resourceId", required = false) Long resourceId,
             @RequestParam(name = "permission", required = false, defaultValue = "READ") String permission,
@@ -41,8 +42,10 @@ public class AccessController {
             return Map.of("authorized", false, "reason", "Downloads are strictly prohibited for user and regular admins.");
         }
 
-        // If user is admin, they are automatically authorized with full bypass
-        if ("admin".equalsIgnoreCase(role)) {
+        // If user is admin (via trusted gateway header), they are automatically authorized with full bypass
+        String trustedRole = "true".equalsIgnoreCase(request.getHeader("X-Internal-Service"))
+                ? role : request.getHeader("X-User-Role");
+        if ("admin".equalsIgnoreCase(trustedRole)) {
             return Map.of("authorized", true);
         }
 

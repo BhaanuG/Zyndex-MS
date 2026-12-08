@@ -390,8 +390,10 @@ public class UsageController {
 
     @GetMapping("/history/live")
     public Map<String, Object> getLiveReadingHistory(
+            HttpServletRequest request,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
+        requireAdmin(request);
         
         int offset = page * size;
         List<Map<String, Object>> rows = jdbc.queryForList("""
@@ -430,7 +432,8 @@ public class UsageController {
     }
 
     @GetMapping("/scholars/{userId}/telemetry")
-    public Map<String, Object> getScholarTelemetry(@PathVariable("userId") long userId) {
+    public Map<String, Object> getScholarTelemetry(@PathVariable("userId") long userId, HttpServletRequest request) {
+        requireOwnerOrAdmin(request, userId);
         // 1. Total Research Reading Time (minutes and hours)
         Long totalMinutes = jdbc.queryForObject(
                 "SELECT COALESCE(SUM(duration), 0) FROM usages WHERE user_id = ?",
