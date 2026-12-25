@@ -159,7 +159,7 @@ public class LogController {
         if (!"true".equalsIgnoreCase(request.getHeader("X-Internal-Service"))) {
             var user = auth.requireUser(request);
             callerEmail = AuthSupport.str(user.get("email"));
-            isPrimary = auth.isPrimaryAdmin(user);
+            isPrimary = callerEmail.equalsIgnoreCase(auth.properties.mainAdminEmail());
         }
         
         String service = AuthSupport.str(body.get("service"));
