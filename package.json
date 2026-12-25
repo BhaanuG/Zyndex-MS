@@ -91,6 +91,9 @@
       "optional": true
     }
   },
+  "overrides": {
+    "tar": ">=8.0.2"
+  },
   "pnpm": {
     "overrides": {
       "vite": "6.3.5"
