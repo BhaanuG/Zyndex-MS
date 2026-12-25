@@ -240,8 +240,7 @@ class OtpController {
             }
             throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid 4-digit OTP. " + remainingAttempts + " attempt" + (remainingAttempts == 1 ? "" : "s") + " remaining.");
         }
-        if (!requestedPurpose.equals("AUTHENTICATION") && !record.purpose.equals(requestedPurpose)
-                && !record.purpose.equals("RESEND")) {
+        if (!requestedPurpose.equals("AUTHENTICATION") && !record.purpose.equals(requestedPurpose)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "OTP was not issued for this action.");
         }
         otps.remove(recordKey);
@@ -268,8 +267,7 @@ class OtpController {
             return false;
         }
         if (expectedPurpose != null && !expectedPurpose.isBlank()
-                && !verified.purpose.equals(normalizePurpose(expectedPurpose))
-                && !verified.purpose.equals("RESEND")) {
+                && !verified.purpose.equals(normalizePurpose(expectedPurpose))) {
             return false;
         }
         return true;
