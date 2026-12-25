@@ -1,4 +1,4 @@
-package com.zyndex.auth;
+apackage com.zyndex.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -154,14 +154,18 @@ public class LogController {
     public Map<String, Object> createLog(
             HttpServletRequest request,
             @RequestBody Map<String, Object> body) {
+        String callerEmail = null;
+        boolean isPrimary = false;
         if (!"true".equalsIgnoreCase(request.getHeader("X-Internal-Service"))) {
-            auth.requirePrimaryAdmin(request);
+            var user = auth.requireUser(request);
+            callerEmail = AuthSupport.str(user.get("email"));
+            isPrimary = auth.isPrimaryAdmin(user);
         }
         
         String service = AuthSupport.str(body.get("service"));
         String level = AuthSupport.str(body.get("level"));
         String action = AuthSupport.str(body.get("action"));
-        String actorEmail = AuthSupport.str(body.get("actorEmail"));
+        String actorEmail = isPrimary ? AuthSupport.str(body.get("actorEmail")) : (callerEmail != null ? callerEmail : AuthSupport.str(body.get("actorEmail")));
         String details = AuthSupport.str(body.get("details"));
         String ipAddress = request.getRemoteAddr();
         String status = AuthSupport.str(body.get("status"));

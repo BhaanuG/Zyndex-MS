@@ -1,4 +1,4 @@
-package com.zyndex.access;
+e changepackage com.zyndex.access;
 
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,7 +16,7 @@ public class GatewaySecretFilter implements Filter {
         HttpServletResponse httpResponse = (HttpServletResponse) response;
 
         String path = httpRequest.getRequestURI();
-        if ("/actuator/health".equals(path) || "/actuator/info".equals(path) || "/api/health".equals(path)) {
+        if ("/actuator/health".equals(path) || "/actuator/info".equals(path) || "/api/health".equals(path) || "/api/access/check".equals(path)) {
             chain.doFilter(request, response);
             return;
         }
