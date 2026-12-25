@@ -41,8 +41,6 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
             "/api/users/maintenance-officially-active",
             "/api/auth/check-status",
             "/api/auth/check-trusted-device",
-            "/api/auth/trust-device",
-            "/api/auth/untrust-device",
             "/api/health",
             "/api/feedback/contact",
             "/api/resources/categories",
@@ -76,6 +74,7 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
             headers.remove("X-User-Name");
             headers.remove("X-Forwarded-For");
             headers.remove("X-Real-IP");
+            headers.remove("X-Client-IP");
         });
         requestBuilder.header("X-Gateway-Secret", gatewaySecret);
 
@@ -100,11 +99,6 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
         boolean isPublic = isPublicPath(path);
 
         String token = extractToken(request);
-
-        boolean isSecureFileRequest = path.matches("^/api/resources/\\d+/(file|download)$");
-        if (isSecureFileRequest && token != null && !token.contains(".")) {
-            return chain.filter(exchange);
-        }
 
         if (token == null) {
             if (isPublic) {

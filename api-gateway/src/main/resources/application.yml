@@ -11,7 +11,7 @@ spring:
   application:
     name: api-gateway
   codec:
-    max-in-memory-size: 1000MB
+    max-in-memory-size: 50MB
   cloud:
     gateway:
       httpclient:
@@ -24,7 +24,7 @@ spring:
       globalcors:
         cors-configurations:
           '[/**]':
-            allowedOriginPatterns: "*"
+            allowedOriginPatterns: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000,https://zyndex.vercel.app,http://130.61.247.196}
             allowedMethods: "*"
             allowedHeaders: "*"
             exposedHeaders:
