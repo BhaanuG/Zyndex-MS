@@ -1,4 +1,4 @@
-e changepackage com.zyndex.access;
+package com.zyndex.access;
 
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
