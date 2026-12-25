@@ -1,4 +1,4 @@
-apackage com.zyndex.auth;
+package com.zyndex.auth;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
