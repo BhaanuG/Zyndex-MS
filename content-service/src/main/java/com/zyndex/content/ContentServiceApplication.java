@@ -19,6 +19,26 @@ public class ContentServiceApplication {
     @Bean
     @LoadBalanced
     public RestTemplate restTemplate() {
-        return new RestTemplate();
+        var factory = new org.springframework.http.client.SimpleClientHttpRequestFactory() {
+            @Override
+            protected void prepareConnection(java.net.HttpURLConnection connection, String method) throws java.io.IOException {
+                super.prepareConnection(connection, method);
+                connection.setInstanceFollowRedirects(false);
+            }
+        };
+        factory.setConnectTimeout(java.time.Duration.ofSeconds(5));
+        factory.setReadTimeout(java.time.Duration.ofSeconds(10));
+        var client = new org.springframework.web.client.RestTemplate(factory);
+        var internalHosts = java.util.Set.of("auth-service", "access-service", "content-service", "usage-service", "subscription-service");
+        client.getInterceptors().add((request, body, execution) -> {
+            if (!internalHosts.contains(request.getURI().getHost())) {
+                throw new java.io.IOException("Internal client refuses non-service destination.");
+            }
+            String secret = System.getenv().getOrDefault("GATEWAY_SECRET", "zyndex-gateway-secret-123");
+            request.getHeaders().set("X-Gateway-Secret", secret);
+            request.getHeaders().set("X-Internal-Service", "content-service");
+            return execution.execute(request, body);
+        });
+        return client;
     }
 }

@@ -34,6 +34,9 @@ public class AccessController {
             @RequestParam(name = "type", required = false, defaultValue = "") String type,
             @RequestParam(name = "requiredPlan", required = false, defaultValue = "FREE") String requiredPlan) {
 
+        if (!"content-service".equals(request.getHeader("X-Internal-Service"))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Internal entitlement verification is restricted.");
+        }
         if (userId == null) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "userId is required.");
         }
@@ -43,8 +46,7 @@ public class AccessController {
         }
 
         // If user is admin (via trusted gateway header), they are automatically authorized with full bypass
-        String trustedRole = "true".equalsIgnoreCase(request.getHeader("X-Internal-Service"))
-                ? role : request.getHeader("X-User-Role");
+        String trustedRole = role;
         if ("admin".equalsIgnoreCase(trustedRole)) {
             return Map.of("authorized", true);
         }
@@ -190,8 +192,6 @@ public class AccessController {
         try {
             Map<String, Object> userProfile = restTemplate.getForObject("http://auth-service/api/users/" + userId + "/profile", Map.class);
             if (userProfile != null) {
-                String name = String.valueOf(userProfile.get("name"));
-                String email = String.valueOf(userProfile.get("email"));
                 
                 double amount = 0.0;
                 if (plan.contains("STUDENT_BASIC") || plan.contains("STUDENT BASIC")) {
@@ -207,8 +207,7 @@ public class AccessController {
                 }
 
                 Map<String, Object> emailRequest = Map.of(
-                    "name", name,
-                    "email", email,
+                    "userId", userId,
                     "plan", plan.replace("_", " "),
                     "amount", amount,
                     "durationDays", durationDays
@@ -261,7 +260,8 @@ public class AccessController {
     public List<Map<String, Object>> listUserEntitlements(@PathVariable("userId") long userId, HttpServletRequest request) {
         String callerId = request.getHeader("X-User-Id");
         String callerRole = request.getHeader("X-User-Role");
-        if (!"admin".equalsIgnoreCase(callerRole) && (callerId == null || !callerId.equals(String.valueOf(userId)))) {
+        if (!"auth-service".equals(request.getHeader("X-Internal-Service"))
+                && !"admin".equalsIgnoreCase(callerRole) && (callerId == null || !callerId.equals(String.valueOf(userId)))) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Access denied.");
         }
         return jdbc.queryForList("SELECT * FROM access_entitlements WHERE user_id = ? ORDER BY created_at DESC", userId);

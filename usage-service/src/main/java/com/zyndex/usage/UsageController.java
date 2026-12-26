@@ -540,7 +540,8 @@ public class UsageController {
     }
 
     private void requireOwnerOrAdmin(HttpServletRequest request, long targetUserId) {
-        if ("true".equalsIgnoreCase(request.getHeader("X-Internal-Service"))) {
+        if ("content-service".equals(request.getHeader("X-Internal-Service"))
+                || "access-service".equals(request.getHeader("X-Internal-Service"))) {
             return;
         }
         String role = request.getHeader("X-User-Role");
@@ -554,9 +555,6 @@ public class UsageController {
     }
 
     private void requireAdmin(HttpServletRequest request) {
-        if ("true".equalsIgnoreCase(request.getHeader("X-Internal-Service"))) {
-            return;
-        }
         String role = request.getHeader("X-User-Role");
         if (!"admin".equalsIgnoreCase(role)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Admin access required.");

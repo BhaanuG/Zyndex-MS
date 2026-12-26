@@ -32,12 +32,15 @@ class UserController {
     Map<String, Object> profile(HttpServletRequest request, @PathVariable("userId") String userId) {
         String internalHeader = request.getHeader("X-Internal-Service");
         if ("subscription-service".equalsIgnoreCase(internalHeader)
-                || "content-service".equalsIgnoreCase(internalHeader)) {
+                || "content-service".equalsIgnoreCase(internalHeader)
+                || "access-service".equalsIgnoreCase(internalHeader)) {
             Map<String, Object> internalUser = auth.findUserById(Long.parseLong(userId));
             if (internalUser == null) {
                 throw new ApiException(HttpStatus.NOT_FOUND, "User not found.");
             }
-            return auth.sanitizeUser(internalUser);
+            return Map.of("id", String.valueOf(internalUser.get("id")),
+                    "name", AuthSupport.str(AuthSupport.first(internalUser.get("name"), internalUser.get("username"))),
+                    "email", AuthSupport.str(internalUser.get("email")));
         }
         Map<String, Object> user = auth.requireUser(request);
         long target = "me".equals(userId) ? AuthSupport.number(user.get("id")) : Long.parseLong(userId);
@@ -904,9 +907,15 @@ class UserController {
     }
 
     @PostMapping("/send-subscription-email")
-    Map<String, Object> sendSubscriptionEmail(@RequestBody Map<String, Object> body) {
-        String name = AuthSupport.str(body.get("name"));
-        String email = AuthSupport.str(body.get("email"));
+    Map<String, Object> sendSubscriptionEmail(HttpServletRequest request, @RequestBody Map<String, Object> body) {
+        if (!"access-service".equals(request.getHeader("X-Internal-Service"))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Internal email delivery is restricted.");
+        }
+        long userId = AuthSupport.number(body.get("userId"));
+        Map<String, Object> recipient = auth.findUserById(userId);
+        if (recipient == null) throw new ApiException(HttpStatus.NOT_FOUND, "User not found.");
+        String name = AuthSupport.str(AuthSupport.first(recipient.get("name"), recipient.get("username")));
+        String email = AuthSupport.str(recipient.get("email"));
         String plan = AuthSupport.str(body.get("plan"));
         double amount = body.get("amount") != null ? Double.parseDouble(String.valueOf(body.get("amount"))) : 0.0;
         int durationDays = body.get("durationDays") != null ? Integer.parseInt(String.valueOf(body.get("durationDays")))
@@ -917,7 +926,7 @@ class UserController {
             return Map.of("success", true, "message", "Subscription email sent successfully.");
         } catch (Exception e) {
             System.err.println("Failed to send subscription email: " + e.getMessage());
-            return Map.of("success", false, "message", e.getMessage());
+            return Map.of("success", false, "message", "Subscription email could not be sent.");
         }
     }
 
