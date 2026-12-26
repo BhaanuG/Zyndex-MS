@@ -51,7 +51,7 @@ public class UserContentController {
                 """, Long.class, userId);
 
         List<Map<String, Object>> resources = rows.stream().map(row -> {
-            Map<String, Object> res = sql.mapResource(row);
+            Map<String, Object> res = sql.mapCatalogResource(row, "admin".equalsIgnoreCase(request.getHeader("X-User-Role")));
             res.put("addedAt", row.get("saved_at"));
             return res;
         }).toList();
@@ -86,7 +86,7 @@ public class UserContentController {
             long resourceId = SqlSupport.number(usage.get("resource_id"));
             var rows = jdbc.queryForList("SELECT * FROM resources WHERE id = ? AND (is_published IS NULL OR is_published = 1) LIMIT 1", resourceId);
             if (!rows.isEmpty()) {
-                Map<String, Object> resource = sql.mapResource(rows.get(0));
+                Map<String, Object> resource = sql.mapCatalogResource(rows.get(0), "admin".equalsIgnoreCase(request.getHeader("X-User-Role")));
                 resource.put("viewedAt", usage.get("viewed_at"));
                 resourcesList.add(resource);
             }

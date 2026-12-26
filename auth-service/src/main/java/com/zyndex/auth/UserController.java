@@ -496,7 +496,7 @@ class UserController {
         }
 
         // Verify and consume OTP
-        Map<String, Object> verifyBody = Map.of("email", email, "otp", otp, "role", role);
+        Map<String, Object> verifyBody = Map.of("email", email, "otp", otp, "role", role, "purpose", "ACCOUNT_DELETION");
         try {
             otpController.verify(verifyBody);
         } catch (ApiException e) {
@@ -1094,20 +1094,20 @@ class UserController {
         if (!currentToken.isBlank()) {
             jdbc.update("""
                     UPDATE trusted_devices 
-                    SET is_active = FALSE,
-                        logged_out_at = NOW(),
-                        last_active_at = NOW(),
-                        total_active_seconds = GREATEST(0, TIMESTAMPDIFF(SECOND, trusted_at, NOW()))
-                    WHERE (user_id = ? OR LOWER(email) = LOWER(?)) AND device_token != ? AND is_active = TRUE
+                    SET logged_out_at = CASE WHEN is_active THEN NOW() ELSE logged_out_at END,
+                        last_active_at = CASE WHEN is_active THEN NOW() ELSE last_active_at END,
+                        total_active_seconds = CASE WHEN is_active THEN GREATEST(0, TIMESTAMPDIFF(SECOND, trusted_at, NOW())) ELSE total_active_seconds END,
+                        is_active = FALSE, is_trusted = FALSE, mfa_verified = FALSE
+                    WHERE (user_id = ? OR LOWER(email) = LOWER(?)) AND device_token != ?
                     """, userId, email, currentToken);
         } else {
             jdbc.update("""
                     UPDATE trusted_devices 
-                    SET is_active = FALSE,
-                        logged_out_at = NOW(),
-                        last_active_at = NOW(),
-                        total_active_seconds = GREATEST(0, TIMESTAMPDIFF(SECOND, trusted_at, NOW()))
-                    WHERE (user_id = ? OR LOWER(email) = LOWER(?)) AND is_active = TRUE
+                    SET logged_out_at = CASE WHEN is_active THEN NOW() ELSE logged_out_at END,
+                        last_active_at = CASE WHEN is_active THEN NOW() ELSE last_active_at END,
+                        total_active_seconds = CASE WHEN is_active THEN GREATEST(0, TIMESTAMPDIFF(SECOND, trusted_at, NOW())) ELSE total_active_seconds END,
+                        is_active = FALSE, is_trusted = FALSE, mfa_verified = FALSE
+                    WHERE (user_id = ? OR LOWER(email) = LOWER(?))
                     """, userId, email);
         }
 
@@ -1160,12 +1160,12 @@ class UserController {
         // Mark device session as inactive with end time instead of hard delete, keeping full historical trace
         jdbc.update("""
                 UPDATE trusted_devices 
-                SET is_active = FALSE,
-                    logged_out_at = NOW(),
-                    last_active_at = NOW(),
-                    total_active_seconds = GREATEST(0, TIMESTAMPDIFF(SECOND, trusted_at, NOW()))
-                WHERE id = ?
-                """, deviceId);
+                SET logged_out_at = CASE WHEN is_active THEN NOW() ELSE logged_out_at END,
+                    last_active_at = CASE WHEN is_active THEN NOW() ELSE last_active_at END,
+                    total_active_seconds = CASE WHEN is_active THEN GREATEST(0, TIMESTAMPDIFF(SECOND, trusted_at, NOW())) ELSE total_active_seconds END,
+                    is_active = FALSE, is_trusted = FALSE, mfa_verified = FALSE
+                WHERE user_id = ? AND device_token = ?
+                """, rows.get(0).get("user_id"), rows.get(0).get("device_token"));
 
         try {
             jdbc.update(

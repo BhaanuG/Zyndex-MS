@@ -53,6 +53,24 @@ public class SqlSupport {
         return resource;
     }
 
+    public Map<String, Object> mapCatalogResource(Map<String, Object> row, boolean admin) {
+        Map<String, Object> resource = mapResource(row);
+        if (!admin) {
+            redactOrigin(resource);
+            String plan = str(resource.get("requiredPlan"));
+            if (!plan.isBlank() && !"FREE".equalsIgnoreCase(plan)) {
+                resource.remove("articleContent");
+            }
+        }
+        return resource;
+    }
+
+    public void redactOrigin(Map<String, Object> resource) {
+        if (Boolean.TRUE.equals(resource.get("hasFile"))) {
+            resource.put("fileUrl", "/api/resources/" + resource.get("id") + "/file");
+        }
+    }
+
     public static String dbType(String resourceType) {
         if ("article".equalsIgnoreCase(resourceType) || "paper".equalsIgnoreCase(resourceType)) {
             return "ARTICLE";

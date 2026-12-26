@@ -5,6 +5,7 @@ import authService from '@/services/api/authService';
 export default function PasswordChangePanel({ user }) {
   const [otp, setOtp] = useState('');
   const [otpVerified, setOtpVerified] = useState(false);
+  const [otpProof, setOtpProof] = useState('');
   const [sendingOtp, setSendingOtp] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -18,7 +19,9 @@ export default function PasswordChangePanel({ user }) {
     setError('');
     setMessage('');
     try {
-      await authService.sendOtp({ email: user.email, role, purpose: 'PASSWORD_RESET' });
+      setOtpProof('');
+      setOtpVerified(false);
+      await authService.sendOtp({ email: user.email, role, purpose: 'PASSWORD_CHANGE' });
       setMessage('OTP sent to your registered email address.');
     } catch (err) {
       setError(err.message || 'Unable to send OTP.');
@@ -31,7 +34,9 @@ export default function PasswordChangePanel({ user }) {
     setError('');
     setMessage('');
     try {
-      await authService.verifyOtp({ email: user.email, otp, role });
+      const verification = await authService.verifyOtp({ email: user.email, otp, role, purpose: 'PASSWORD_CHANGE' });
+      if (!verification?.otpProof) throw new Error('OTP proof is missing. Request a new code.');
+      setOtpProof(verification.otpProof);
       setOtpVerified(true);
       setMessage('OTP verified. Enter your new password.');
     } catch (err) {
@@ -48,14 +53,15 @@ export default function PasswordChangePanel({ user }) {
       return;
     }
     try {
-      await authService.updatePassword({ currentPassword, newPassword });
+      await authService.updatePassword({ currentPassword, newPassword, otpProof });
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       setOtp('');
-      setOtpVerified(false);
+      setOtpVerified(false); setOtpProof('');
       setMessage('Password changed successfully.');
     } catch (err) {
+      if (/otp|verification/i.test(err.message || '')) { setOtpVerified(false); setOtpProof(''); }
       setError(err.message || 'Unable to change password.');
     }
   };
@@ -69,7 +75,7 @@ export default function PasswordChangePanel({ user }) {
       <div className="flex flex-col sm:flex-row gap-2">
         <input
           value={otp}
-          onChange={(event) => { setOtp(event.target.value); setOtpVerified(false); }}
+          onChange={(event) => { setOtp(event.target.value); setOtpVerified(false); setOtpProof(''); }}
           inputMode="numeric"
           maxLength={4}
           placeholder="Enter 4-digit OTP"

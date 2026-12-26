@@ -64,7 +64,7 @@ class ResourceController {
         if (rows.isEmpty()) {
             throw new ApiException(HttpStatus.NOT_FOUND, "Resource not found.");
         }
-        return mapResourceWithDetails(rows.get(0));
+        return mapResourceForViewer(rows.get(0), request, true);
     }
 
     @GetMapping("/categories")
@@ -292,7 +292,7 @@ class ResourceController {
                 ? "SELECT * FROM resources ORDER BY COALESCE(updated_at, created_at) DESC LIMIT ?"
                 : "SELECT * FROM resources WHERE (is_published IS NULL OR is_published = 1) ORDER BY COALESCE(updated_at, created_at) DESC LIMIT ?";
         return jdbc.queryForList(sql, limit)
-                .stream().map(this::mapResourceWithDetails).toList();
+                .stream().map(row -> mapResourceForViewer(row, request, false)).toList();
     }
 
     @PostMapping
@@ -336,7 +336,7 @@ class ResourceController {
             }
             if (blank(description)) {
                 // Strip HTML tags for the summary description card
-                String plain = articleContent.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+                String plain = articleContent.replaceAll("<[^<>]*>", " ").replaceAll("\\s+", " ").trim();
                 description = plain.length() > 250 ? plain.substring(0, 247) + "..." : plain;
             }
         }
@@ -383,7 +383,7 @@ class ResourceController {
                 articleContent = description;
             }
             if (blank(description)) {
-                String plain = articleContent.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+                String plain = articleContent.replaceAll("<[^<>]*>", " ").replaceAll("\\s+", " ").trim();
                 description = plain.length() > 250 ? plain.substring(0, 247) + "..." : plain;
             }
         } else {
@@ -549,6 +549,10 @@ class ResourceController {
         } catch (Exception ignored) {}
 
         if (fileUrl.matches("(?i)^https?://.*")) {
+            // The legacy external download path cannot enforce PDF page slicing.
+            if (accessDetails.containsKey("pageLimit")) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "A full-access plan is required to read this external resource.");
+            }
             return downloadExternalFile(fileUrl, title);
         }
         Path file = resolveStoredFile(fileUrl);
@@ -557,17 +561,21 @@ class ResourceController {
             throw new ApiException(HttpStatus.NOT_FOUND, "Resource file is missing from the server.");
         }
 
+        if (accessDetails.containsKey("pageLimit") && !file.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".pdf")) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "A full-access plan is required to read this non-PDF resource.");
+        }
         // If there's a page limit restriction, slice the PDF (with disk cache for instant streaming)
         if (accessDetails != null && accessDetails.containsKey("pageLimit") && file.getFileName().toString().toLowerCase().endsWith(".pdf")) {
             int pageLimit = Integer.parseInt(String.valueOf(accessDetails.get("pageLimit")));
             String originalName = file.getFileName().toString();
             String sliceName = originalName.replaceAll("(?i)\\.pdf$", "_preview_" + pageLimit + ".pdf");
-            Path cachedSlice = file.resolveSibling(sliceName);
+            Path cachedSlice = StoredResourcePaths.previewPath(resolveUploadDirectory(), file, sliceName);
             if (cachedSlice.equals(file)) {
                 throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Invalid preview cache path.");
             }
 
-            if (Files.exists(cachedSlice)) {
+            if (Files.exists(cachedSlice, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                cachedSlice = StoredResourcePaths.validatePreview(resolveUploadDirectory(), cachedSlice);
                 return ResponseEntity.ok()
                         .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
                         .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + cachedSlice.getFileName() + "\"")
@@ -583,7 +591,7 @@ class ResourceController {
                     for (int i = pageCount - 1; i >= pageLimit; i--) {
                         document.removePage(i);
                     }
-                    document.save(cachedSlice.toFile());
+                    StoredResourcePaths.writePreview(resolveUploadDirectory(), cachedSlice, document);
                     return ResponseEntity.ok()
                             .contentType(org.springframework.http.MediaType.APPLICATION_PDF)
                             .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + cachedSlice.getFileName() + "\"")
@@ -737,7 +745,39 @@ class ResourceController {
                   AND (? IS NULL OR r.title LIKE ? OR r.description LIKE ? OR r.author LIKE ?)
                   %s
                 """.formatted(wherePublished), Long.class, args);
-        return sql.pageResult("resources", rows.stream().map(this::mapResourceWithDetails).toList(), total, page.get("page"), page.get("size"));
+        return sql.pageResult("resources", rows.stream().map(row -> mapResourceForViewer(row, request, false)).toList(), total, page.get("page"), page.get("size"));
+    }
+
+    private Map<String, Object> mapResourceForViewer(Map<String, Object> row, HttpServletRequest request, boolean detail) {
+        Map<String, Object> resource = mapResourceWithDetails(row);
+        String role = request == null ? "" : SqlSupport.str(request.getHeader("X-User-Role"));
+        if ("admin".equalsIgnoreCase(role)) return resource;
+
+        // Keep internal and externally hosted source locations out of public catalog responses.
+        sql.redactOrigin(resource);
+        String plan = SqlSupport.str(row.get("required_plan"));
+        boolean paid = !plan.isBlank() && !"FREE".equalsIgnoreCase(plan);
+        if (!paid) return resource;
+
+        // Catalog cards expose summaries only; paid article bodies require an entitlement on detail.
+        boolean fullAccess = false;
+        String userId = request == null ? "" : SqlSupport.str(request.getHeader("X-User-Id"));
+        if (detail && !userId.isBlank() && "ARTICLE".equalsIgnoreCase(SqlSupport.str(row.get("type")))) {
+            try {
+                Map<String, Object> access = checkAccessDetails(Long.parseLong(userId), SqlSupport.number(row.get("id")),
+                        "READ", role, SqlSupport.str(row.get("category")), SqlSupport.str(row.get("type")));
+                fullAccess = access != null && Boolean.TRUE.equals(access.get("authorized")) && !access.containsKey("pageLimit");
+            } catch (ApiException | NumberFormatException ignored) {
+                // A failed entitlement check must never disclose the body.
+            }
+        }
+        if (!fullAccess) {
+            resource.remove("articleContent");
+            if (detail && "ARTICLE".equalsIgnoreCase(SqlSupport.str(row.get("type")))) {
+                resource.put("articleContentRestricted", true);
+            }
+        }
+        return resource;
     }
 
     private Map<String, Object> mapResourceWithDetails(Map<String, Object> row) {
@@ -920,6 +960,7 @@ class ResourceController {
     private String storeFile(MultipartFile file) throws IOException {
         Path dir = resolveUploadDirectory().toAbsolutePath().normalize();
         Files.createDirectories(dir);
+        dir = dir.toRealPath();
         String extension = StringUtils.getFilenameExtension(file.getOriginalFilename());
         String safeExt = extension != null ? extension.toLowerCase().replaceAll("[^a-z0-9]", "") : "";
         if (!safeExt.isEmpty() && !java.util.Set.of("pdf", "txt", "doc", "docx", "md").contains(safeExt)) {
@@ -931,29 +972,15 @@ class ResourceController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid file path.");
         }
 
-        // Save file directly
-        file.transferTo(targetPath);
+        // Use CREATE_NEW semantics; never overwrite an existing file or follow a target symlink.
+        try (InputStream bytes = file.getInputStream()) {
+            Files.copy(bytes, targetPath);
+        }
         return "uploads/" + name;
     }
 
     private Path resolveStoredFile(String fileUrl) {
-        Path requested = Path.of(fileUrl);
-        if (requested.isAbsolute()) {
-            return requested.normalize();
-        }
-
-        // Uploaded files are stored as backend/uploads/<generated-name> while the DB keeps uploads/<generated-name>.
-        if (fileUrl.replace('\\', '/').startsWith("uploads/")) {
-            String filename = requested.getFileName().toString();
-            for (Path directory : uploadDirectoryCandidates()) {
-                Path candidate = directory.resolve(filename).normalize();
-                if (Files.exists(candidate)) {
-                    return candidate;
-                }
-            }
-            return uploadDirectoryCandidates().get(0).resolve(filename).normalize();
-        }
-        return resolveUploadDirectory().resolve(requested).normalize();
+        return StoredResourcePaths.existingFile(resolveUploadDirectory(), fileUrl);
     }
 
     private List<Path> uploadDirectoryCandidates() {

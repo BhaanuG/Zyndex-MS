@@ -72,6 +72,7 @@ export default function ForgotPassword() {
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [otpVerified, setOtpVerified] = useState(false);
+  const [otpProof, setOtpProof] = useState('');
   const [otpSending, setOtpSending] = useState(false);
   const [otpCountdown, setOtpCountdown] = useState(0);
   const [newPassword, setNewPassword] = useState('');
@@ -159,7 +160,7 @@ export default function ForgotPassword() {
   const handleUserTypeChange = (newType) => {
     setUserType(newType);
     setError('');
-    setOtpVerified(false);
+    setOtpVerified(false); setOtpProof('');
     setOtp('');
     if (email) {
       lookupAccount(email, newType);
@@ -181,7 +182,7 @@ export default function ForgotPassword() {
         await lookupAccount(trimmedEmail, userType);
       }
       await authService.sendOtp({ email: trimmedEmail, role: userType, purpose: 'PASSWORD_RESET', force: true });
-      setOtpVerified(false);
+      setOtpVerified(false); setOtpProof('');
       setOtpCountdown(120);
       setSuccessMessage(`A 4-digit OTP was sent to ${trimmedEmail}. It expires in 120 Seconds.`);
     } catch (err) {
@@ -195,7 +196,9 @@ export default function ForgotPassword() {
     setError('');
     setSuccessMessage('');
     try {
-      await authService.verifyOtp({ email: email.trim().toLowerCase(), otp: otp.trim(), role: userType });
+      const verification = await authService.verifyOtp({ email: email.trim().toLowerCase(), otp: otp.trim(), role: userType, purpose: 'PASSWORD_RESET' });
+      if (!verification?.otpProof) throw new Error('OTP proof is missing. Request a new code.');
+      setOtpProof(verification.otpProof);
       setOtpVerified(true);
       setSuccessMessage('OTP verified successfully! You can now enter your new password.');
     } catch (err) {
@@ -209,7 +212,7 @@ export default function ForgotPassword() {
     setError('');
     setSuccessMessage('');
 
-    if (!otpVerified) {
+    if (!otpVerified || !otpProof) {
       setError('Send and verify the OTP before saving your password.');
       setIsSubmitting(false);
       return;
@@ -234,6 +237,7 @@ export default function ForgotPassword() {
         fullName,
         role: userType,
         newPassword,
+        otpProof,
       };
 
       await authService.requestPasswordReset(requestPayload);
@@ -248,7 +252,7 @@ export default function ForgotPassword() {
       }, 1500);
 
     } catch (err) {
-      console.error('Password reset request failed:', err);
+      if (/otp|verification/i.test(err.message || '')) { setOtpVerified(false); setOtpProof(''); }
       setError(err.message || 'Failed to save password. Please try again.');
       setIsSubmitting(false);
     }
@@ -550,7 +554,7 @@ export default function ForgotPassword() {
                           setEmail(val);
                           setError('');
                           setSuccessMessage('');
-                          setOtpVerified(false);
+                          setOtpVerified(false); setOtpProof('');
                           if (val.trim()) {
                             lookupAccount(val, userType);
                           } else {
@@ -583,7 +587,7 @@ export default function ForgotPassword() {
                       inputMode="numeric"
                       maxLength="4"
                       value={otp}
-                      onChange={(e) => { setOtp(e.target.value); setOtpVerified(false); }}
+                      onChange={(e) => { setOtp(e.target.value); setOtpVerified(false); setOtpProof(''); }}
                       onKeyDown={(e) => {
                         if (e.key === 'Enter') {
                           e.preventDefault();

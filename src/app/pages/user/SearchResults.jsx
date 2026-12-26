@@ -73,7 +73,7 @@ export default function SearchResults() {
     const raw = resource?.description || '';
     if (!raw) return 'No description provided.';
     if (isArticleResource(resource) || raw.includes('<')) {
-      const plain = raw.replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
+      const plain = raw.replace(/<[^<>]*>?/g, ' ').replace(/\s+/g, ' ').trim();
       return plain || 'Academic article publication.';
     }
     return raw;

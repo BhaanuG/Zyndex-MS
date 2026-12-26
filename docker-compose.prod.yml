@@ -8,7 +8,7 @@ services:
     restart: always
     command: --innodb-buffer-pool-size=128M --innodb-log-buffer-size=16M --max-connections=100
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:-zyndex_secure_root_password_2026}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in production environment}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-zyndex_db}
     ports:
       - "127.0.0.1:3306:3306"
@@ -63,11 +63,11 @@ services:
       SERVER_PORT: 8081
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-zyndex_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-zyndex_secure_root_password_2026}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in production environment}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
       FRONTEND_URL: ${FRONTEND_URL:-https://zyndex-ms.vercel.app}
-      JWT_SECRET: ${JWT_SECRET:-zyndex_super_secret_hmac_sha256_key_with_at_least_32_characters}
-      GATEWAY_SECRET: ${GATEWAY_SECRET:-zyndex_internal_mesh_secret_token_2026}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in production environment}
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?Set GATEWAY_SECRET in production environment}
       MAIL_HOST: ${MAIL_HOST:-${OTP_SMTP_HOST:-smtp.gmail.com}}
       MAIL_PORT: ${MAIL_PORT:-${OTP_SMTP_PORT:-587}}
       MAIL_USERNAME: ${MAIL_USERNAME:-${OTP_SMTP_USER:-}}
@@ -82,7 +82,7 @@ services:
       OTP_SMTP_PASS: ${OTP_SMTP_PASS:-}
       OTP_MAIL_FROM: ${OTP_MAIL_FROM:-lmno1432@gmail.com}
       MAIN_ADMIN_EMAIL: ${MAIN_ADMIN_EMAIL:-Bhaanugali@gmail.com}
-      MAIN_ADMIN_PASSWORD: ${MAIN_ADMIN_PASSWORD:-}
+      MAIN_ADMIN_PASSWORD: ${MAIN_ADMIN_PASSWORD:?Set MAIN_ADMIN_PASSWORD in production environment}
       MAIN_ADMIN_NAME: ${MAIN_ADMIN_NAME:-Platform Administrator}
       JAVA_OPTS: "-XX:+UseSerialGC -Xss256k -Xms96m -Xmx256m"
     networks:
@@ -108,9 +108,9 @@ services:
       SERVER_PORT: 8082
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-zyndex_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-zyndex_secure_root_password_2026}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in production environment}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
-      GATEWAY_SECRET: ${GATEWAY_SECRET:-zyndex_internal_mesh_secret_token_2026}
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?Set GATEWAY_SECRET in production environment}
       MAIL_HOST: ${MAIL_HOST:-${OTP_SMTP_HOST:-smtp.gmail.com}}
       MAIL_PORT: ${MAIL_PORT:-${OTP_SMTP_PORT:-587}}
       MAIL_USERNAME: ${MAIL_USERNAME:-${OTP_SMTP_USER:-}}
@@ -151,9 +151,9 @@ services:
       SERVER_PORT: 8083
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-zyndex_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-zyndex_secure_root_password_2026}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in production environment}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
-      GATEWAY_SECRET: ${GATEWAY_SECRET:-zyndex_internal_mesh_secret_token_2026}
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?Set GATEWAY_SECRET in production environment}
       JAVA_OPTS: "-XX:+UseSerialGC -Xms96m -Xmx256m"
     networks:
       - zyndex-network
@@ -178,9 +178,9 @@ services:
       SERVER_PORT: 8084
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-zyndex_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-zyndex_secure_root_password_2026}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in production environment}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
-      GATEWAY_SECRET: ${GATEWAY_SECRET:-zyndex_internal_mesh_secret_token_2026}
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?Set GATEWAY_SECRET in production environment}
       JAVA_OPTS: "-XX:+UseSerialGC -Xms96m -Xmx256m"
     networks:
       - zyndex-network
@@ -205,9 +205,9 @@ services:
       SERVER_PORT: 8085
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:-zyndex_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
       SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-zyndex_secure_root_password_2026}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in production environment}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
-      GATEWAY_SECRET: ${GATEWAY_SECRET:-zyndex_internal_mesh_secret_token_2026}
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?Set GATEWAY_SECRET in production environment}
       MAIL_HOST: ${MAIL_HOST:-${OTP_SMTP_HOST:-smtp.gmail.com}}
       MAIL_PORT: ${MAIL_PORT:-${OTP_SMTP_PORT:-587}}
       MAIL_USERNAME: ${MAIL_USERNAME:-${OTP_SMTP_USER:-}}
@@ -235,8 +235,8 @@ services:
     environment:
       SERVER_PORT: 8080
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
-      JWT_SECRET: ${JWT_SECRET:-zyndex_super_secret_hmac_sha256_key_with_at_least_32_characters}
-      GATEWAY_SECRET: ${GATEWAY_SECRET:-zyndex_internal_mesh_secret_token_2026}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in production environment}
+      GATEWAY_SECRET: ${GATEWAY_SECRET:?Set GATEWAY_SECRET in production environment}
       JAVA_OPTS: "-XX:+UseSerialGC -Xss256k -Xms96m -Xmx256m"
     networks:
       - zyndex-network

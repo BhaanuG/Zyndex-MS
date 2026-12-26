@@ -25,8 +25,8 @@ class OtpController {
     private static final int MAX_SENDS_PER_WINDOW = 5;
     private static final long SEND_WINDOW_SECONDS = 600;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private final LoginOtpProofs otpProofs = new LoginOtpProofs(java.time.Clock.systemUTC());
     private final Map<String, OtpRecord> otps = new ConcurrentHashMap<>();
-    private final Map<String, VerifiedOtp> verifiedOtps = new ConcurrentHashMap<>();
     private final Map<String, Deque<Instant>> sendHistory = new ConcurrentHashMap<>();
     private final JavaMailSender mailSender;
     private final AppProperties properties;
@@ -206,71 +206,73 @@ class OtpController {
             } catch (Exception ignored) {}
             throw new ApiException(HttpStatus.NOT_FOUND, "Verification code not found or already used. Please request a new OTP.");
         }
-        if (Instant.now().isAfter(record.expiresAt)) {
-            otps.remove(recordKey);
-            try {
-                auth.jdbc.update(
-                    "INSERT INTO system_logs (timestamp, service, level, action, actor_email, details, ip_address, status) " +
-                    "VALUES (NOW(), 'AUTH-SERVICE', 'WARN', 'OTP_EXPIRED', ?, ?, '127.0.0.1', 'FAILED')",
-                    email,
-                    String.format("User %s entered expired verification OTP. Role: %s.", email, role)
-                );
-            } catch (Exception ignored) {}
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Verification code has expired (validity is 120 seconds). Please request a new OTP.");
-        }
-        if (record.attempts >= 5) {
-            otps.remove(recordKey);
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many incorrect attempts. For security reasons, this OTP has been invalidated. Please request a new OTP.");
-        }
-        if (!record.otp.equals(otp)) {
-            record.attempts += 1;
-            int remainingAttempts = 5 - record.attempts;
-            try {
-                auth.jdbc.update(
-                    "INSERT INTO system_logs (timestamp, service, level, action, actor_email, details, ip_address, status) " +
-                    "VALUES (NOW(), 'AUTH-SERVICE', 'WARN', 'OTP_FAILED_INVALID_CODE', ?, ?, '127.0.0.1', 'FAILED')",
-                    email,
-                    String.format("User %s entered wrong OTP (%s). %d attempt%s remaining. Role: %s.",
-                        email, otp, remainingAttempts, remainingAttempts == 1 ? "" : "s", role)
-                );
-            } catch (Exception ignored) {}
+        synchronized (record) {
+            if (otps.get(recordKey) != record) {
+                throw new ApiException(HttpStatus.NOT_FOUND, "Verification code not found or already used.");
+            }
+            if (Instant.now().isAfter(record.expiresAt)) {
+                otps.remove(recordKey, record);
+                try {
+                    auth.jdbc.update(
+                        "INSERT INTO system_logs (timestamp, service, level, action, actor_email, details, ip_address, status) " +
+                        "VALUES (NOW(), 'AUTH-SERVICE', 'WARN', 'OTP_EXPIRED', ?, ?, '127.0.0.1', 'FAILED')",
+                        email,
+                        String.format("User %s entered expired verification OTP. Role: %s.", email, role)
+                    );
+                } catch (Exception ignored) {}
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Verification code has expired (validity is 120 seconds). Please request a new OTP.");
+            }
             if (record.attempts >= 5) {
-                otps.remove(recordKey);
+                otps.remove(recordKey, record);
                 throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many incorrect attempts. For security reasons, this OTP has been invalidated. Please request a new OTP.");
             }
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid 4-digit OTP. " + remainingAttempts + " attempt" + (remainingAttempts == 1 ? "" : "s") + " remaining.");
+            if (!record.otp.equals(otp)) {
+                record.attempts += 1;
+                int remainingAttempts = 5 - record.attempts;
+                try {
+                    auth.jdbc.update(
+                        "INSERT INTO system_logs (timestamp, service, level, action, actor_email, details, ip_address, status) " +
+                        "VALUES (NOW(), 'AUTH-SERVICE', 'WARN', 'OTP_FAILED_INVALID_CODE', ?, ?, '127.0.0.1', 'FAILED')",
+                        email,
+                        String.format("User %s entered wrong OTP. %d attempt%s remaining. Role: %s.",
+                            email, remainingAttempts, remainingAttempts == 1 ? "" : "s", role)
+                    );
+                } catch (Exception ignored) {}
+                if (record.attempts >= 5) {
+                    otps.remove(recordKey, record);
+                    throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "Too many incorrect attempts. For security reasons, this OTP has been invalidated. Please request a new OTP.");
+                }
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid 4-digit OTP. " + remainingAttempts + " attempt" + (remainingAttempts == 1 ? "" : "s") + " remaining.");
+            }
+            if (!record.purpose.equals(requestedPurpose)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "OTP was not issued for this action.");
+            }
+            if (!otps.remove(recordKey, record)) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Verification code is no longer current.");
+            }
+            String verifiedRole = recordKey.substring(0, recordKey.indexOf(':'));
+            String proof = "ACCOUNT_DELETION".equals(record.purpose) ? null
+                    : otpProofs.issue(email, verifiedRole, record.purpose);
+            try {
+                auth.jdbc.update(
+                    "INSERT INTO system_logs (timestamp, service, level, action, actor_email, details, ip_address, status) " +
+                    "VALUES (NOW(), 'AUTH-SERVICE', 'INFO', 'OTP_VERIFIED', ?, ?, '127.0.0.1', 'SUCCESS')",
+                    email,
+                    String.format("User %s successfully verified 4-digit OTP for role: %s.", email, role)
+                );
+            } catch (Exception ignored) {}
+            if (proof == null) return Map.of("message", "OTP verified successfully.");
+            return Map.of("message", "OTP verified successfully.",
+                    "AUTHENTICATION".equals(record.purpose) ? "loginProof" : "otpProof", proof);
         }
-        if (!requestedPurpose.equals("AUTHENTICATION") && !record.purpose.equals(requestedPurpose)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "OTP was not issued for this action.");
-        }
-        otps.remove(recordKey);
-        verifiedOtps.put(recordKey, new VerifiedOtp(Instant.now().plusSeconds(OTP_TTL_SECONDS), record.purpose));
-        try {
-            auth.jdbc.update(
-                "INSERT INTO system_logs (timestamp, service, level, action, actor_email, details, ip_address, status) " +
-                "VALUES (NOW(), 'AUTH-SERVICE', 'INFO', 'OTP_VERIFIED', ?, ?, '127.0.0.1', 'SUCCESS')",
-                email,
-                String.format("User %s successfully verified 4-digit OTP for role: %s.", email, role)
-            );
-        } catch (Exception ignored) {}
-        return Map.of("message", "OTP verified successfully.");
     }
 
-    boolean consumeVerifiedOtp(String email, String role) {
-        return consumeVerifiedOtp(email, role, null);
+    boolean consumeLoginProof(String email, String role, String proof) {
+        return otpProofs.consume(email, role, proof);
     }
 
-    boolean consumeVerifiedOtp(String email, String role, String expectedPurpose) {
-        String recordKey = key(email, role);
-        VerifiedOtp verified = verifiedOtps.remove(recordKey);
-        if (verified == null || !Instant.now().isBefore(verified.expiresAt)) {
-            return false;
-        }
-        if (expectedPurpose != null && !expectedPurpose.isBlank()
-                && !verified.purpose.equals(normalizePurpose(expectedPurpose))) {
-            return false;
-        }
-        return true;
+    boolean consumeVerifiedOtp(String email, String role, String expectedPurpose, String proof) {
+        return otpProofs.consume(email, role, normalizePurpose(expectedPurpose), proof);
     }
 
     private void enforceSendRateLimit(String rateKey) {
@@ -300,16 +302,6 @@ class OtpController {
             case "RESEND", "RESEND_OTP" -> "RESEND";
             default -> "AUTHENTICATION";
         };
-    }
-
-    private static final class VerifiedOtp {
-        final Instant expiresAt;
-        final String purpose;
-
-        VerifiedOtp(Instant expiresAt, String purpose) {
-            this.expiresAt = expiresAt;
-            this.purpose = purpose;
-        }
     }
 
     private String findKey(String email) {

@@ -1020,6 +1020,11 @@ export default function ResourceDetail() {
                         className="article-content text-slate-800 leading-relaxed font-serif text-[16px] sm:text-[17px] space-y-4"
                         dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(resource.articleContent || resource.description || '') }}
                       />
+                      {resource.articleContentRestricted && (
+                        <p className="mt-4 text-sm font-semibold text-orange-800">
+                          This is a summary. A full-access plan is required to read the complete article.
+                        </p>
+                      )}
                     </div>
                   </div>
                 ) : (

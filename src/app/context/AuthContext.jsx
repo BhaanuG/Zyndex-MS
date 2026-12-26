@@ -196,7 +196,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  const login = async (email, password, selectedRole) => {
+  const login = async (email, password, selectedRole, otpOptions = {}) => {
     let devicePayload = {};
     try {
       const deviceToken = getOrCreateDeviceToken();
@@ -221,6 +221,8 @@ export const AuthProvider = ({ children }) => {
       password,
       role: selectedRole,
       ...devicePayload,
+      loginProof: otpOptions.loginProof,
+      isTrusted: otpOptions.isTrusted === true,
     });
     setUser(response.user);
     setRole(response.user.role);
@@ -247,12 +249,13 @@ export const AuthProvider = ({ children }) => {
     }, 10000);
   };
 
-  const register = async (name, email, password, selectedRole) => {
+  const register = async (name, email, password, selectedRole, otpProof) => {
     const response = await authService.register({
       name,
       email,
       password,
       role: selectedRole,
+      otpProof,
     });
     if (response.token && response.user) {
       setUser(response.user);

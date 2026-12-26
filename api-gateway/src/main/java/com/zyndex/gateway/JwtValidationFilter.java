@@ -26,7 +26,7 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
     @Value("${zyndex.jwt-secret:replace-this-with-a-long-random-secret}")
     private String jwtSecret;
 
-    private static final List<String> PUBLIC_PATH_PREFIXES = List.of(
+    private static final List<String> PUBLIC_PATHS = List.of(
             "/api/auth/login",
             "/api/auth/check-login",
             "/api/auth/register",
@@ -141,8 +141,8 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
         if (path.equals("/api/resources") || path.equals("/api/resources/")) {
             return true;
         }
-        for (String prefix : PUBLIC_PATH_PREFIXES) {
-            if (path.startsWith(prefix)) {
+        for (String prefix : PUBLIC_PATHS) {
+            if (path.equals(prefix) || path.equals(prefix + "/")) {
                 return true;
             }
         }
@@ -161,8 +161,12 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             return authHeader.substring(7);
         }
-        // Fallback to query param (e.g. for preview iframe)
-        return request.getQueryParams().getFirst("token");
+        // A query token is necessary for the legacy PDF iframe only. Never accept one for mutations or other routes.
+        if (org.springframework.http.HttpMethod.GET.equals(request.getMethod())
+                && request.getURI().getPath().matches("^/api/resources/\\d+/file$")) {
+            return request.getQueryParams().getFirst("token");
+        }
+        return null;
     }
 
     private SecretKey secretKey() {

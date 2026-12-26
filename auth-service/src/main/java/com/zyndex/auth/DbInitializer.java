@@ -157,6 +157,10 @@ class DbInitializer implements CommandLineRunner {
             jdbc.execute("ALTER TABLE trusted_devices ADD COLUMN is_trusted BOOLEAN NOT NULL DEFAULT TRUE");
         } catch (Exception ignored) {}
         try {
+            // Existing trust records predate server-side MFA enforcement and cannot bypass OTP.
+            jdbc.execute("ALTER TABLE trusted_devices ADD COLUMN mfa_verified BOOLEAN NOT NULL DEFAULT FALSE");
+        } catch (Exception ignored) {}
+        try {
             jdbc.execute("ALTER TABLE trusted_devices ADD COLUMN is_active BOOLEAN NOT NULL DEFAULT TRUE");
         } catch (Exception ignored) {}
         try {

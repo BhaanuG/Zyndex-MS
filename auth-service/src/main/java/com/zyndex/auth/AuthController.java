@@ -60,7 +60,7 @@ class AuthController {
         }
 
         // Verify that OTP verification was completed before creating the new user account
-        if (!otpController.consumeVerifiedOtp(email.toLowerCase(), "user")) {
+        if (!otpController.consumeVerifiedOtp(email.toLowerCase(), "user", "SIGNUP", AuthSupport.str(body.get("otpProof")))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Email OTP verification is required to create a new account.");
         }
 
@@ -162,8 +162,17 @@ class AuthController {
         }
 
         if (preview) {
-            return Map.of("message", "Credentials verified.", "user", user);
+            return Map.of("message", "Credentials verified.");
         }
+
+        String effectiveRole = AuthSupport.str(user.get("role"));
+        String requestedDevice = AuthSupport.str(body.get("deviceToken")).trim();
+        boolean verifiedOtp = otpController.consumeLoginProof(email, effectiveRole, AuthSupport.str(body.get("loginProof")));
+        boolean trustedDevice = isMfaTrusted(email, requestedDevice);
+        if (!verifiedOtp && !trustedDevice) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "OTP_REQUIRED", "Email OTP verification is required to log in.");
+        }
+        boolean keepTrust = trustedDevice || (verifiedOtp && Boolean.TRUE.equals(body.get("isTrusted")));
 
         String clientProvidedIp = AuthSupport.str(body.get("clientIp"));
         String clientIp = AuthSupport.getClientIp(request, clientProvidedIp);
@@ -212,7 +221,7 @@ class AuthController {
                 String deviceName = AuthSupport.str(body.get("deviceName")).trim();
                 String browser = AuthSupport.str(body.get("browser")).trim();
                 String os = AuthSupport.str(body.get("os")).trim();
-                boolean isTrusted = Boolean.TRUE.equals(body.get("isTrusted"));
+                boolean isTrusted = keepTrust;
 
                 // Device trust expiry: if explicitly trusted, until midnight IST; otherwise keep active device session for 30 days
                 java.time.Instant expiryInstant = isTrusted
@@ -220,8 +229,8 @@ class AuthController {
                         : java.time.Instant.now().plus(30, java.time.temporal.ChronoUnit.DAYS);
 
                 jdbc.update("""
-                        INSERT INTO trusted_devices (user_id, email, device_token, device_name, browser, operating_system, ip_address, trusted_at, expires_at, is_trusted, is_active, last_active_at, total_active_seconds)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, TRUE, NOW(), 0)
+                        INSERT INTO trusted_devices (user_id, email, device_token, device_name, browser, operating_system, ip_address, trusted_at, expires_at, is_trusted, mfa_verified, is_active, last_active_at, total_active_seconds)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, ?, TRUE, NOW(), 0)
                         """,
                         user.get("id"), email, deviceToken,
                         deviceName.isBlank() ? "Web Browser" : deviceName,
@@ -229,7 +238,7 @@ class AuthController {
                         os.isBlank() ? "Desktop/Mobile" : os,
                         clientIp,
                         java.sql.Timestamp.from(expiryInstant),
-                        isTrusted
+                        isTrusted, isTrusted
                 );
             }
 
@@ -275,92 +284,32 @@ class AuthController {
             return Map.of("trusted", false);
         }
 
-        // Check if device is trusted, marked as is_trusted = true, and not expired
-        // Note: expires_at is stored in UTC via JDBC driver, so compare against UTC_TIMESTAMP() to ensure exact midnight IST alignment
-        var rows = jdbc.queryForList(
-                "SELECT id, expires_at FROM trusted_devices WHERE LOWER(email) = LOWER(?) AND device_token = ? AND is_trusted = TRUE AND (expires_at > UTC_TIMESTAMP() OR expires_at > NOW()) LIMIT 1",
-                email, deviceToken
-        );
+        return Map.of("trusted", isMfaTrusted(email, deviceToken));
+    }
 
-        boolean isTrusted = !rows.isEmpty();
-        return Map.of("trusted", isTrusted);
+    private boolean isMfaTrusted(String email, String deviceToken) {
+        if (deviceToken.isBlank()) return false;
+        return !jdbc.queryForList(
+                "SELECT id FROM trusted_devices WHERE LOWER(email) = LOWER(?) AND device_token = ? AND is_trusted = TRUE AND mfa_verified = TRUE AND expires_at > UTC_TIMESTAMP() LIMIT 1",
+                email, deviceToken).isEmpty();
     }
 
     @PostMapping("/trust-device")
     Map<String, Object> trustDevice(HttpServletRequest request, @RequestBody Map<String, Object> body) {
-        String email = AuthSupport.str(body.get("email")).trim().toLowerCase();
-        String deviceToken = AuthSupport.str(body.get("deviceToken")).trim();
-        String deviceName = AuthSupport.str(body.get("deviceName")).trim();
-        String browser = AuthSupport.str(body.get("browser")).trim();
-        String os = AuthSupport.str(body.get("os")).trim();
-        boolean isTrusted = body.get("isTrusted") == null || Boolean.TRUE.equals(body.get("isTrusted"));
-
-        if (email.isBlank() || deviceToken.isBlank()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Email and deviceToken are required.");
-        }
-
-        Map<String, Object> user = auth.findUserByEmail(email);
-        if (user == null) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "User not found.");
-        }
-        long userId = AuthSupport.number(user.get("id"));
-
-        // Close previous active session for this device token and calculate its active seconds
-        jdbc.update("""
-                UPDATE trusted_devices 
-                SET is_active = FALSE,
-                    logged_out_at = NOW(),
-                    last_active_at = NOW(),
-                    total_active_seconds = GREATEST(0, TIMESTAMPDIFF(SECOND, trusted_at, NOW()))
-                WHERE LOWER(email) = LOWER(?) AND device_token = ? AND is_active = TRUE
-                """, email, deviceToken);
-
-        // Delete duplicate identical entries for same email and device token that occurred within last 5 seconds to prevent double entry
-        try {
-            jdbc.update("DELETE FROM trusted_devices WHERE LOWER(email) = LOWER(?) AND device_token = ? AND trusted_at >= DATE_SUB(NOW(), INTERVAL 5 SECOND)", email, deviceToken);
-        } catch (Exception ignored) {}
-
-        String clientProvidedIp = AuthSupport.str(body.get("clientIp"));
-        String clientIp = AuthSupport.getClientIp(request, clientProvidedIp);
-
-        java.time.Instant expiryInstant;
-        if (isTrusted) {
-            // Calculate midnight IST (12:00 AM IST of the following day)
-            java.time.ZoneId istZone = java.time.ZoneId.of("Asia/Kolkata");
-            java.time.ZonedDateTime nowIst = java.time.ZonedDateTime.now(istZone);
-            java.time.ZonedDateTime midnightNextIst = nowIst.toLocalDate().plusDays(1).atStartOfDay(istZone);
-            expiryInstant = midnightNextIst.toInstant();
-        } else {
-            // For untrusted active logins, keep device entry recorded for 30 days so it remains in Security & Devices login history
-            expiryInstant = java.time.Instant.now().plus(30, java.time.temporal.ChronoUnit.DAYS);
-        }
-        java.sql.Timestamp expiryTimestamp = java.sql.Timestamp.from(expiryInstant);
-
-        jdbc.update("""
-                INSERT INTO trusted_devices (user_id, email, device_token, device_name, browser, operating_system, ip_address, trusted_at, expires_at, is_trusted, is_active, last_active_at, total_active_seconds)
-                VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?, ?, TRUE, NOW(), 0)
-                """,
-                userId, email, deviceToken,
-                deviceName.isBlank() ? "Web Browser" : deviceName,
-                browser.isBlank() ? "Browser" : browser,
-                os.isBlank() ? "Desktop/Mobile" : os,
-                clientIp,
-                expiryTimestamp,
-                isTrusted
-        );
-
-        return Map.of(
-            "message", isTrusted ? "Device trusted successfully until midnight IST (00:00)." : "Device session recorded successfully.",
-            "expiresAt", expiryInstant.toString(),
-            "isTrusted", isTrusted
-        );
+        // New trusted devices are enrolled only during a successful OTP-backed login.
+        auth.requireUser(request);
+        throw new ApiException(HttpStatus.FORBIDDEN, "Trust this device during email OTP verification.");
     }
 
     @PostMapping("/untrust-device")
-    Map<String, Object> untrustDevice(@RequestBody Map<String, Object> body) {
+    Map<String, Object> untrustDevice(HttpServletRequest request, @RequestBody Map<String, Object> body) {
         String email = AuthSupport.str(body.get("email")).trim().toLowerCase();
         String deviceToken = AuthSupport.str(body.get("deviceToken")).trim();
 
+        Map<String, Object> caller = auth.requireUser(request);
+        if (!email.equalsIgnoreCase(AuthSupport.str(caller.get("email")))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Access denied.");
+        }
         if (!email.isBlank() && !deviceToken.isBlank()) {
             // Mark as untrusted instead of deleting so the login history remains visible in Security & Devices
             jdbc.update("UPDATE trusted_devices SET is_trusted = FALSE WHERE LOWER(email) = LOWER(?) AND device_token = ?", email, deviceToken);
@@ -403,7 +352,7 @@ class AuthController {
         }
 
         // Verify that OTP verification was completed before submitting admin registration
-        if (!otpController.consumeVerifiedOtp(email.toLowerCase(), "admin")) {
+        if (!otpController.consumeVerifiedOtp(email.toLowerCase(), "admin", "SIGNUP", AuthSupport.str(body.get("otpProof")))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Email OTP verification is required to submit an admin account request.");
         }
 
@@ -538,15 +487,15 @@ class AuthController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Current password and new password are required.");
         }
         String role = "admin".equalsIgnoreCase(AuthSupport.str(user.get("role"))) ? "admin" : "user";
-        if (!otpController.consumeVerifiedOtp(AuthSupport.str(user.get("email")).toLowerCase(), role)) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Verify the OTP before changing your password.");
-        }
         auth.validatePasswordStrength(newPassword);
         Map<String, Object> dbUser = auth.findUserByEmail(AuthSupport.str(user.get("email")));
         if (!auth.passwordEncoder.matches(currentPassword, AuthSupport.str(dbUser.get("password")))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Current password is incorrect.");
         }
-        jdbc.update("UPDATE users SET password = ? WHERE id = ?", auth.passwordEncoder.encode(newPassword), user.get("id"));
+        if (!otpController.consumeVerifiedOtp(AuthSupport.str(user.get("email")).toLowerCase(), role, "PASSWORD_CHANGE", AuthSupport.str(body.get("otpProof")))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Verify the OTP before changing your password.");
+        }
+        updatePasswordAndInvalidateTrust(AuthSupport.number(user.get("id")), auth.passwordEncoder.encode(newPassword));
         boolean emailSent = accountEmailService.sendPasswordChangedEmail(AuthSupport.str(user.get("name")), AuthSupport.str(user.get("email")));
         return Map.of("message", "Password updated successfully.", "notificationEmailSent", emailSent);
     }
@@ -556,12 +505,10 @@ class AuthController {
         String email = AuthSupport.str(body.get("email"));
         String role = AuthSupport.str(AuthSupport.first(body.get("role"), "user"));
         String newPassword = AuthSupport.str(body.get("newPassword"));
-        if (email.isBlank()) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Email is required.");
+        if (email.isBlank() || newPassword.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Email and new password are required.");
         }
-        if (!newPassword.isBlank()) {
-            auth.validatePasswordStrength(newPassword);
-        }
+        auth.validatePasswordStrength(newPassword);
         Map<String, Object> existing = auth.findUserByEmail(email);
         if (existing == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, "No matching account was found for this email address.");
@@ -574,11 +521,11 @@ class AuthController {
         if (!requestedAdmin && accountIsAdmin) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "This account is registered in administrative.");
         }
-        if (!otpController.consumeVerifiedOtp(email.toLowerCase(), role)) {
+        if (!otpController.consumeVerifiedOtp(email.toLowerCase(), role, "PASSWORD_RESET", AuthSupport.str(body.get("otpProof")))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Verify the OTP and account details before resetting your password.");
         }
         String hash = auth.passwordEncoder.encode(newPassword);
-        jdbc.update("UPDATE users SET password = ? WHERE id = ?", hash, existing.get("id"));
+        updatePasswordAndInvalidateTrust(AuthSupport.number(existing.get("id")), hash);
         boolean emailSent = accountEmailService.sendPasswordChangedEmail(AuthSupport.str(existing.get("username")), email);
         return Map.of("message", "Password reset successfully.", "notificationEmailSent", emailSent);
     }
@@ -598,12 +545,22 @@ class AuthController {
                 ? user != null && "ADMIN".equalsIgnoreCase(AuthSupport.str(user.get("role")))
                 : user != null && !"ADMIN".equalsIgnoreCase(AuthSupport.str(user.get("role")));
         if (!roleMatches || !AuthSupport.str(user.get("username")).equalsIgnoreCase(fullName)
-                || !otpController.consumeVerifiedOtp(email.toLowerCase(), role)) {
+                || !otpController.consumeVerifiedOtp(email.toLowerCase(), role, "PASSWORD_RESET", AuthSupport.str(body.get("otpProof")))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Verify the OTP and account details before resetting your password.");
         }
-        jdbc.update("UPDATE users SET password = ? WHERE id = ?", auth.passwordEncoder.encode(newPassword), user.get("id"));
+        updatePasswordAndInvalidateTrust(AuthSupport.number(user.get("id")), auth.passwordEncoder.encode(newPassword));
         boolean emailSent = accountEmailService.sendPasswordChangedEmail(AuthSupport.str(user.get("username")), email);
         return Map.of("message", "Password reset successfully.", "notificationEmailSent", emailSent);
+    }
+
+    private void updatePasswordAndInvalidateTrust(long userId, String passwordHash) {
+        jdbc.update("""
+                UPDATE users u LEFT JOIN trusted_devices d ON d.user_id = u.id
+                SET u.password = ?, u.session_token_version = u.session_token_version + 1,
+                    u.session_invalidation_reason = 'USER_REVOKED_OTHER_SESSIONS',
+                    d.is_trusted = FALSE, d.mfa_verified = FALSE, d.is_active = FALSE
+                WHERE u.id = ?
+                """, passwordHash, userId);
     }
 
     @GetMapping("/verify-college")

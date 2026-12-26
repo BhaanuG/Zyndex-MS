@@ -1,3 +1,4 @@
+import { setPendingAuth, clearPendingAuth } from '@/utils/pendingAuth';
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router';
 import { motion, AnimatePresence } from 'motion/react';
@@ -43,6 +44,7 @@ export default function Login() {
   const [otpCode, setOtpCode] = useState('');
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
+  const [otpProof, setOtpProof] = useState('');
   const [otpSuccessMessage, setOtpSuccessMessage] = useState('');
   const [otpCountdown, setOtpCountdown] = useState(0);
 
@@ -132,7 +134,7 @@ export default function Login() {
 
   useEffect(() => {
     if (!authReady) return;
-    sessionStorage.removeItem('pending_auth');
+    clearPendingAuth();
   }, [authReady]);
 
   useEffect(() => {
@@ -198,6 +200,8 @@ export default function Login() {
         userType: effectiveRoleLabel,
         force: true,
       });
+      setOtpProof('');
+      setOtpVerified(false);
       setOtpSent(true);
       setOtpCountdown(120);
       setOtpSuccessMessage(`Security OTP has been sent to ${trimmedEmail}. It will expire in 120 seconds. Please enter the 4-digit code.`);
@@ -218,11 +222,14 @@ export default function Login() {
     setVerifyingOtp(true);
     setError('');
     try {
-      await apiClient.post('/verify-otp', {
+      const verification = await apiClient.post('/verify-otp', {
         email: email.trim().toLowerCase(),
         otp: code,
         role: 'user',
+        purpose: 'SIGNUP',
       });
+      if (!verification?.otpProof) throw new Error('OTP proof is missing. Request a new code.');
+      setOtpProof(verification.otpProof);
       setOtpVerified(true);
       setOtpSuccessMessage('Email verified successfully! You can now create your account.');
     } catch (err) {
@@ -240,7 +247,7 @@ export default function Login() {
 
     try {
       if (isSignUpMode) {
-        if (!otpVerified) {
+        if (!otpVerified || !otpProof) {
           setError('Please verify your email address with the OTP before creating your account.');
           setSubmitting(false);
           return;
@@ -278,12 +285,13 @@ export default function Login() {
           email: trimmedEmail,
           password,
           role: 'user',
+          otpProof,
           userType: effectiveRoleLabel,
           profession: otherDescription.trim(),
           collegeName: institutionName.trim(),
         });
 
-        sessionStorage.removeItem('pending_auth');
+        clearPendingAuth();
         sessionStorage.removeItem('human_verification_passed');
         sessionStorage.removeItem('mail_otp_request_state');
 
@@ -293,7 +301,7 @@ export default function Login() {
         setPassword('');
         setOtpCode('');
         setOtpSent(false);
-        setOtpVerified(false);
+        setOtpVerified(false); setOtpProof('');
         setSubmitting(false);
 
         setTimeout(() => {
@@ -329,13 +337,13 @@ export default function Login() {
         }).catch(() => {});
       }
 
-      sessionStorage.setItem('pending_auth', JSON.stringify({
+      setPendingAuth({
         name: '',
         email: email.trim(),
         password,
         role: activeTab,
         isLogin: true,
-      }));
+      });
       sessionStorage.removeItem('mail_otp_request_state');
 
       navigate(activeTab === 'admin' 
@@ -344,7 +352,7 @@ export default function Login() {
     } catch (err) {
       const errMsg = err.message || '';
       if (isSignUpMode && (errMsg.includes('OTP verification is required') || errMsg.includes('OTP') || errMsg.includes('expired'))) {
-        setOtpVerified(false);
+        setOtpVerified(false); setOtpProof('');
         setOtpSent(false);
         setOtpCode('');
         setError('Your verification session has expired. Please verify your email again.');
@@ -656,7 +664,7 @@ export default function Login() {
                             setTerminatedMessage('');
                           }
                           if (isSignUpMode && otpVerified) {
-                            setOtpVerified(false);
+                            setOtpVerified(false); setOtpProof('');
                             setOtpSent(false);
                             setOtpCode('');
                             setOtpSuccessMessage('');

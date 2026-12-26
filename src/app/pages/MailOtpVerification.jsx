@@ -1,3 +1,4 @@
+import { getPendingAuth, clearPendingAuth } from '@/utils/pendingAuth';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router';
 import { motion, AnimatePresence } from 'motion/react';
@@ -7,7 +8,6 @@ import apiClient from '@/services/api/apiClient';
 import authService from '@/services/api/authService';
 import logService from '@/services/api/logService';
 import { resolveAuthRedirectPath } from '@/utils/redirectHelper';
-import { getOrCreateDeviceToken, getDeviceInfo, fetchClientPublicIp, getCachedClientIp } from '@/utils/deviceHelper';
 
 const OTP_EXPIRY_SECONDS = 120;
 const OTP_REQUEST_SESSION_KEY = 'mail_otp_request_state';
@@ -80,7 +80,7 @@ export default function MailOtpVerification() {
   }, [isAnimatingShapes, shapeSequence.length]);
 
   useEffect(() => {
-    const pendingAuth = sessionStorage.getItem('pending_auth');
+    const pendingAuth = getPendingAuth();
     const humanVerified = sessionStorage.getItem('human_verification_passed') === 'true';
 
     if (!pendingAuth || !humanVerified) {
@@ -88,7 +88,7 @@ export default function MailOtpVerification() {
       return;
     }
 
-    const authData = JSON.parse(pendingAuth);
+    const authData = pendingAuth;
     if ((isAdminOtp && authData.role !== 'admin') || (!isAdminOtp && authData.role !== 'user')) {
       navigate(authData.role === 'admin' ? '/Zyndex/Admin/Log-In' : '/Zyndex/User/Log-In', { replace: true });
       return;
@@ -183,13 +183,13 @@ export default function MailOtpVerification() {
   }, []);
 
   const resendOtp = async () => {
-    const pendingAuth = sessionStorage.getItem('pending_auth');
+    const pendingAuth = getPendingAuth();
     if (!pendingAuth) {
       navigate(loginPath, { replace: true });
       return;
     }
 
-    const authData = JSON.parse(pendingAuth);
+    const authData = pendingAuth;
     setDigits(['', '', '', '']);
     setVerifyState(null);
     setIsAnimatingShapes(false);
@@ -346,7 +346,7 @@ export default function MailOtpVerification() {
     const MINIMUM_SHAPE_CYCLES_MS = 2100;
 
     try {
-      const pendingAuth = JSON.parse(sessionStorage.getItem('pending_auth') || 'null');
+      const pendingAuth = getPendingAuth();
       if (!pendingAuth) {
         throw new Error('OTP session is missing. Please log in again.');
       }
@@ -355,10 +355,11 @@ export default function MailOtpVerification() {
         email: pendingAuth.email,
         role: pendingAuth.role,
         otp: fullOtp,
+        purpose: pendingAuth.isSignUp ? 'SIGNUP' : 'LOGIN',
       });
 
       // Await network verification while the shapes continue morphing
-      await verifyPromise;
+      const verification = await verifyPromise;
 
       // Ensure minimum 3 full shape transformations occur before turning green
       const elapsed = Date.now() - startTime;
@@ -376,9 +377,10 @@ export default function MailOtpVerification() {
             displayName: pendingAuth.displayName,
             email: pendingAuth.email,
             password: pendingAuth.password,
+            otpProof: verification.otpProof,
           });
 
-          sessionStorage.removeItem('pending_auth');
+          clearPendingAuth();
           sessionStorage.removeItem('human_verification_passed');
           sessionStorage.removeItem(OTP_REQUEST_SESSION_KEY);
 
@@ -398,13 +400,14 @@ export default function MailOtpVerification() {
           name: pendingAuth.name,
           email: pendingAuth.email,
           password: pendingAuth.password,
+          otpProof: verification.otpProof,
           role: 'user',
           userType: pendingAuth.userType,
           profession: pendingAuth.profession,
           collegeName: pendingAuth.collegeName,
         });
 
-        sessionStorage.removeItem('pending_auth');
+        clearPendingAuth();
         sessionStorage.removeItem('human_verification_passed');
         sessionStorage.removeItem(OTP_REQUEST_SESSION_KEY);
 
@@ -420,7 +423,10 @@ export default function MailOtpVerification() {
       }
 
       // Existing login flow
-      const userData = await login(pendingAuth.email, pendingAuth.password, pendingAuth.role);
+      const userData = await login(pendingAuth.email, pendingAuth.password, pendingAuth.role, {
+        loginProof: verification.loginProof,
+        isTrusted: Boolean(trustDevice),
+      });
 
       if (pendingAuth.role === 'admin') {
         logService.createLog({
@@ -433,41 +439,7 @@ export default function MailOtpVerification() {
         }).catch(() => {});
       }
 
-      // Register this login device in the database so it appears in Security & Devices login activity
-      const deviceToken = getOrCreateDeviceToken();
-      try {
-        const info = getDeviceInfo();
-        let clientIp = getCachedClientIp();
-        if (!clientIp) {
-          try {
-            clientIp = await fetchClientPublicIp();
-          } catch (e) {}
-        }
-        await authService.trustDevice({
-          email: (pendingAuth.email || '').trim().toLowerCase(),
-          deviceToken,
-          deviceName: info.deviceName,
-          browser: info.browser,
-          os: info.os,
-          clientIp: clientIp || undefined,
-          isTrusted: Boolean(trustDevice),
-        });
-
-        if (trustDevice && pendingAuth.role === 'admin') {
-          logService.createLog({
-            service: 'AUTH-SERVICE',
-            level: 'INFO',
-            action: 'ADMIN_DEVICE_TRUSTED',
-            actorEmail: (pendingAuth.email || '').trim().toLowerCase(),
-            details: `Administrator elected to trust device (${info.browser} on ${info.os}) for 24 hours`,
-            status: 'SUCCESS'
-          }).catch(() => {});
-        }
-      } catch (e) {
-        console.warn('Failed to record device session:', e);
-      }
-
-      sessionStorage.removeItem('pending_auth');
+      clearPendingAuth();
       sessionStorage.removeItem('human_verification_passed');
       sessionStorage.removeItem(OTP_REQUEST_SESSION_KEY);
       sessionStorage.setItem('show_auth_transition', 'true');

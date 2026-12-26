@@ -210,6 +210,7 @@ export default function AdminRequest() {
   const [sendingOtp, setSendingOtp] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
+  const [otpProof, setOtpProof] = useState('');
   const [otpCountdown, setOtpCountdown] = useState(0);
   const [otpSuccessMessage, setOtpSuccessMessage] = useState('');
 
@@ -252,7 +253,7 @@ export default function AdminRequest() {
     setOtpSuccessMessage('');
 
     if (name === 'email' && otpVerified) {
-      setOtpVerified(false);
+      setOtpVerified(false); setOtpProof('');
       setOtpSent(false);
       setOtpCode('');
       setOtpSuccessMessage('');
@@ -289,6 +290,8 @@ export default function AdminRequest() {
         displayName: formData.displayName.trim(),
         force: true,
       });
+      setOtpProof('');
+      setOtpVerified(false);
       setOtpSent(true);
       setOtpCountdown(120);
       setOtpSuccessMessage(`Security OTP has been sent to ${trimmedEmail}. It will expire in 120 seconds.`);
@@ -309,11 +312,14 @@ export default function AdminRequest() {
     setVerifyingOtp(true);
     setError('');
     try {
-      await apiClient.post('/verify-otp', {
+      const verification = await apiClient.post('/verify-otp', {
         email: formData.email.trim().toLowerCase(),
         otp: code,
         role: 'admin',
+        purpose: 'SIGNUP',
       });
+      if (!verification?.otpProof) throw new Error('OTP proof is missing. Request a new code.');
+      setOtpProof(verification.otpProof);
       setOtpVerified(true);
       setOtpSuccessMessage('Email verified successfully! You can now submit your request.');
     } catch (err) {
@@ -328,7 +334,7 @@ export default function AdminRequest() {
     setError('');
     setOtpSuccessMessage('');
 
-    if (!otpVerified) {
+    if (!otpVerified || !otpProof) {
       setError('Please verify your email address with the OTP before submitting your request.');
       return;
     }
@@ -353,6 +359,7 @@ export default function AdminRequest() {
         displayName: formData.displayName.trim(),
         email: formData.email.trim(),
         password: formData.password,
+        otpProof,
       });
 
       setSuccess(true);
@@ -365,7 +372,7 @@ export default function AdminRequest() {
         });
       }, 3000);
     } catch (err) {
-      console.error('Admin request error:', err);
+      if (/otp|verification/i.test(err.message || '')) { setOtpVerified(false); setOtpProof(''); }
       let errorMessage = 'Failed to send request. ';
       if (err.message) {
         errorMessage += err.message;

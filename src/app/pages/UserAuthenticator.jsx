@@ -1,3 +1,4 @@
+import { getPendingAuth, clearPendingAuth } from '@/utils/pendingAuth';
 import { useNavigate } from 'react-router';
 import Authenticator from '@/app/components/Authenticator';
 import { useEffect, useState } from 'react';
@@ -13,7 +14,7 @@ export default function UserAuthenticator() {
 
   // Check if there's pending authentication
   useEffect(() => {
-    const pendingAuth = sessionStorage.getItem('pending_auth');
+    const pendingAuth = getPendingAuth();
     if (!pendingAuth) {
       // No pending auth, redirect to login
       navigate('/');
@@ -21,11 +22,11 @@ export default function UserAuthenticator() {
     }
 
     try {
-      const parsed = JSON.parse(pendingAuth);
+      const parsed = pendingAuth;
       if (parsed.email) {
         authService.checkUserStatus(parsed.email).then((status) => {
           if (status?.terminated) {
-            sessionStorage.removeItem('pending_auth');
+            clearPendingAuth();
             navigate('/Zyndex/User/Log-In', {
               state: {
                 errorMessage: 'The given email ID has been terminated by an administrator. Please contact administrator.'
@@ -38,13 +39,13 @@ export default function UserAuthenticator() {
   }, [navigate]);
 
   const handleAuthSuccess = async () => {
-    const rawPending = sessionStorage.getItem('pending_auth');
+    const rawPending = getPendingAuth();
     if (!rawPending) {
       navigate('/');
       return;
     }
 
-    const pendingAuth = JSON.parse(rawPending);
+    const pendingAuth = rawPending;
 
     // If logging in (not signup), check if this browser device is already trusted for 24 hours
     if (!pendingAuth.isSignUp) {
@@ -57,7 +58,7 @@ export default function UserAuthenticator() {
         if (checkRes?.trusted) {
           // Device is trusted! Bypass Mail OTP, perform direct authenticated login
           const userData = await login(normalizedEmail, pendingAuth.password, pendingAuth.role || 'user');
-          sessionStorage.removeItem('pending_auth');
+          clearPendingAuth();
           sessionStorage.removeItem('human_verification_passed');
           sessionStorage.removeItem('mail_otp_request_state');
           sessionStorage.setItem('show_auth_transition', 'true');
@@ -82,7 +83,7 @@ export default function UserAuthenticator() {
 
   const handleAuthBack = () => {
     // Clear pending auth and go back to login
-    sessionStorage.removeItem('pending_auth');
+    clearPendingAuth();
     navigate('/Zyndex/User/Log-In');
   };
 
