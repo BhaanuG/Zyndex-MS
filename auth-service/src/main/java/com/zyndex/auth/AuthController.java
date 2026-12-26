@@ -31,6 +31,19 @@ class AuthController {
         this.otpController = otpController;
     }
 
+    @GetMapping("/internal/session")
+    Map<String, Object> validateGatewaySession(HttpServletRequest request) {
+        // GatewaySecretFilter protects the internal channel; the gateway strips this header from clients.
+        String authorization = request.getHeader("Authorization");
+        if (!"api-gateway".equals(request.getHeader("X-Internal-Service"))
+                || authorization == null || !authorization.startsWith("Bearer ")) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "Internal session verification required.");
+        }
+        Map<String, Object> user = auth.requireUser(request);
+        return Map.of("id", String.valueOf(user.get("id")), "role", AuthSupport.str(user.get("role")),
+                "email", AuthSupport.str(user.get("email")), "name", AuthSupport.str(user.get("name")));
+    }
+
     @PostMapping("/register")
     Map<String, Object> register(@RequestBody Map<String, Object> body) {
         String name = AuthSupport.str(body.get("name"));

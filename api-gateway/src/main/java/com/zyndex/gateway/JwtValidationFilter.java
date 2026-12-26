@@ -23,8 +23,14 @@ import java.util.List;
 @Component
 public class JwtValidationFilter implements GlobalFilter, Ordered {
 
-    @Value("${zyndex.jwt-secret:replace-this-with-a-long-random-secret}")
-    private String jwtSecret;
+    private final String jwtSecret;
+    private final GatewaySessionVerifier verifier;
+
+    public JwtValidationFilter(@Value("${zyndex.jwt-secret:replace-this-with-a-long-random-secret}") String jwtSecret,
+                               GatewaySessionVerifier verifier) {
+        this.jwtSecret = jwtSecret;
+        this.verifier = verifier;
+    }
 
     private static final List<String> PUBLIC_PATHS = List.of(
             "/api/auth/login",
@@ -114,24 +120,37 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
                     .parseSignedClaims(token)
                     .getPayload();
 
-            // Inject user info as headers for downstream microservices
-            ServerHttpRequest mutatedRequest = request.mutate()
-                    .header("X-User-Id", String.valueOf(claims.getSubject()))
-                    .header("X-User-Role", String.valueOf(claims.get("role")))
-                    .header("X-User-Email", String.valueOf(claims.get("email")))
-                    .header("X-User-Name", String.valueOf(claims.get("name")))
-                    .build();
-
-            return chain.filter(exchange.mutate().request(mutatedRequest).build());
+            // Check current account state and JWT version at the authority before granting access to any service.
+            final ServerWebExchange checkedExchange = exchange;
+            final ServerHttpRequest checkedRequest = request;
+            return verifier.verify(token, gatewaySecret).flatMap(result -> {
+                GatewaySessionVerifier.Principal principal = result.principal();
+                if (result.status() == HttpStatus.OK && principal != null
+                        && claims.getSubject().equals(principal.id())
+                        && ("admin".equals(principal.role()) || "user".equals(principal.role()))) {
+                    ServerHttpRequest authenticated = checkedRequest.mutate()
+                            .header("X-User-Id", principal.id())
+                            .header("X-User-Role", principal.role())
+                            .header("X-User-Email", principal.email())
+                            .header("X-User-Name", principal.name())
+                            .build();
+                    return chain.filter(checkedExchange.mutate().request(authenticated).build());
+                }
+                if (isPublic) return chain.filter(checkedExchange.mutate().request(
+                        checkedRequest.mutate().headers(headers -> headers.remove(HttpHeaders.AUTHORIZATION)).build()).build());
+                HttpStatus status = result.status() == HttpStatus.OK ? HttpStatus.UNAUTHORIZED : result.status();
+                String code = status == HttpStatus.SERVICE_UNAVAILABLE ? "AUTH_UNAVAILABLE" : "SESSION_REVOKED";
+                return onError(checkedExchange, "Session cannot be verified. Please try again or sign in.", code, status);
+            });
 
         } catch (ExpiredJwtException eje) {
             if (isPublic) {
-                return chain.filter(exchange);
+                return chain.filter(exchange.mutate().request(request.mutate().headers(headers -> headers.remove(HttpHeaders.AUTHORIZATION)).build()).build());
             }
             return onError(exchange, "Your session has expired due to 2 hours and 30 minutes window limit. Please log in again to continue.", "SESSION_EXPIRED", HttpStatus.UNAUTHORIZED);
         } catch (Exception e) {
             if (isPublic) {
-                return chain.filter(exchange);
+                return chain.filter(exchange.mutate().request(request.mutate().headers(headers -> headers.remove(HttpHeaders.AUTHORIZATION)).build()).build());
             }
             return onError(exchange, "Invalid or expired authorization token", "INVALID_TOKEN", HttpStatus.UNAUTHORIZED);
         }
@@ -160,11 +179,6 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
         String authHeader = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             return authHeader.substring(7);
-        }
-        // A query token is necessary for the legacy PDF iframe only. Never accept one for mutations or other routes.
-        if (org.springframework.http.HttpMethod.GET.equals(request.getMethod())
-                && request.getURI().getPath().matches("^/api/resources/\\d+/file$")) {
-            return request.getQueryParams().getFirst("token");
         }
         return null;
     }

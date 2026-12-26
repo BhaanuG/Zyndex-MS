@@ -207,10 +207,15 @@ public class AuthSupport {
 
         // Resolve token claims if Bearer header exists to check session token version
         Claims tokenClaims = null;
-        if (header != null && header.startsWith("Bearer ")) {
+        if (header != null && !header.isBlank()) {
+            if (!header.startsWith("Bearer ")) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid authorization token.");
+            }
             try {
                 tokenClaims = Jwts.parser().verifyWith(secretKey()).build().parseSignedClaims(header.substring(7)).getPayload();
-            } catch (Exception ignored) {}
+            } catch (Exception invalidToken) {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid or expired authorization token.");
+            }
         }
 
         long userId = -1;
@@ -224,7 +229,7 @@ public class AuthSupport {
             } catch (Exception ignored) {}
         }
 
-        if (userId <= 0) {
+        if (userId <= 0 || (tokenClaims != null && !String.valueOf(userId).equals(tokenClaims.getSubject()))) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication required.");
         }
 
@@ -250,7 +255,7 @@ public class AuthSupport {
             if (tokenVer != null) {
                 int claimV = Integer.parseInt(String.valueOf(tokenVer));
                 int dbV = user.get("session_token_version") != null ? (int) number(user.get("session_token_version")) : 1;
-                if (claimV < dbV) {
+                if (claimV != dbV) {
                     String invalidationReason = str(user.get("session_invalidation_reason"));
                     if ("MIDNIGHT_DAILY_RESET".equalsIgnoreCase(invalidationReason)) {
                         throw new ApiException(HttpStatus.UNAUTHORIZED, "DAILY_SESSION_EXPIRED", "Your 24-hour daily session has ended at 12:00 AM IST (midnight reset). Please log in again to continue.");
@@ -266,6 +271,8 @@ public class AuthSupport {
                         throw new ApiException(HttpStatus.UNAUTHORIZED, "SUPERSEDED_BY_NEW_LOGIN", "The session for " + userEmail + " is currently logged in on another device. If you want to continue on this device, please log in again. If this was not done by you, please change your password immediately to protect your account.");
                     }
                 }
+            } else {
+                throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Session version is missing. Please sign in again.");
             }
         }
 

@@ -472,35 +472,10 @@ class ResourceController {
     @GetMapping("/{id}/file")
     ResponseEntity<?> serveFile(
             @PathVariable("id") long id,
-            @RequestParam(value = "token", required = false) String token,
             HttpServletRequest request) {
 
         String userIdStr = request.getHeader("X-User-Id");
         String role = request.getHeader("X-User-Role");
-
-        if (token != null && !token.isBlank()) {
-            if (!token.contains(".")) {
-                // Short-lived UUID one-time token
-                var tokens = jdbc.queryForList("SELECT * FROM download_tokens WHERE token = ? AND resource_id = ?", token, id);
-                if (tokens.isEmpty()) {
-                    throw new ApiException(HttpStatus.FORBIDDEN, "Invalid or expired download token.");
-                }
-                Map<String, Object> t = tokens.get(0);
-
-                java.util.Date createdAt = (java.util.Date) t.get("created_at");
-                if (System.currentTimeMillis() - createdAt.getTime() > 60000) {
-                    throw new ApiException(HttpStatus.FORBIDDEN, "Download token has expired.");
-                }
-
-                userIdStr = String.valueOf(t.get("user_id"));
-                role = String.valueOf(t.get("role"));
-            } else {
-                // JWT Token fallback
-                Map<String, Object> resolved = validateTokenInternally(token);
-                userIdStr = String.valueOf(resolved.get("id"));
-                role = String.valueOf(resolved.get("role"));
-            }
-        }
 
         if (userIdStr == null || userIdStr.isBlank() || "null".equals(userIdStr)) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Authentication required.");
@@ -945,17 +920,6 @@ class ResourceController {
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
-    private Map<String, Object> validateTokenInternally(String token) {
-        try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.set("Authorization", "Bearer " + token);
-            org.springframework.http.HttpEntity<Void> entity = new org.springframework.http.HttpEntity<>(headers);
-            ResponseEntity<Map> response = restTemplate.exchange("http://auth-service/api/auth/me", org.springframework.http.HttpMethod.GET, entity, Map.class);
-            return response.getBody() != null ? response.getBody() : Map.of();
-        } catch (Exception e) {
-            return Map.of();
-        }
-    }
 
     private String storeFile(MultipartFile file) throws IOException {
         Path dir = resolveUploadDirectory().toAbsolutePath().normalize();

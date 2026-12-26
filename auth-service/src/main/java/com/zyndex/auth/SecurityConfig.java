@@ -24,6 +24,7 @@ public class SecurityConfig {
             .cors(cors -> cors.disable()) // CORS is handled centrally at the API Gateway level!
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers(
+                    "/api/auth/internal/session",
                     "/api/auth/register",
                     "/api/auth/admin-request",
                     "/api/users/internal/plan-upgrade-email",

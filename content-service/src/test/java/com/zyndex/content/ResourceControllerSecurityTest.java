@@ -51,7 +51,7 @@ class ResourceControllerSecurityTest {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.addHeader("X-User-Id", "5");
         request.addHeader("X-User-Role", "user");
-        ApiException error = assertThrows(ApiException.class, () -> controller.serveFile(8L, null, request));
+        ApiException error = assertThrows(ApiException.class, () -> controller.serveFile(8L, request));
         assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, error.status);
     }
 }

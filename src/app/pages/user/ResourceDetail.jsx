@@ -49,7 +49,6 @@ export default function ResourceDetail() {
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [message, setMessage] = useState('');
   const [isFavorite, setIsFavorite] = useState(false);
-  const [previewToken, setPreviewToken] = useState('');
   const [previewBlobUrl, setPreviewBlobUrl] = useState('');
   const [previewError, setPreviewError] = useState('');
   const [pdfDocument, setPdfDocument] = useState(null);
@@ -211,19 +210,11 @@ export default function ResourceDetail() {
           setLoadingResource(false);
         }
 
-        // Secondary background fetches for preview token and favorite status
-        Promise.allSettled([
-          userService.getFavorites({ size: 100 }),
-          resourceService.getPreviewToken(id),
-        ]).then(([favResult, tokResult]) => {
-          if (isCancelled) return;
-          if (favResult.status === 'fulfilled') {
-            setIsFavorite((favResult.value.resources || []).some((item) => item.id === Number(id)));
+        userService.getFavorites({ size: 100 }).then((favorites) => {
+          if (!isCancelled) {
+            setIsFavorite((favorites.resources || []).some((item) => item.id === Number(id)));
           }
-          if (tokResult.status === 'fulfilled') {
-            setPreviewToken(tokResult.value.token || '');
-          }
-        });
+        }).catch(() => {});
 
         // Track resource view only once per resource visit
         if (!hasTrackedView.current) {
@@ -375,7 +366,7 @@ export default function ResourceDetail() {
   };
 
   const previewUrl = resource?.fileUrl
-    ? `${apiBaseUrl}/resources/${id}/file${previewToken ? `?token=${encodeURIComponent(previewToken)}` : ''}`
+    ? `${apiBaseUrl}/resources/${id}/file`
     : '';
   const previewUrlWithVersion = previewUrl
     ? `${previewUrl}${previewUrl.includes('?') ? '&' : '?'}v=${encodeURIComponent(resource?.updatedAt || resource?.createdAt || '')}`
