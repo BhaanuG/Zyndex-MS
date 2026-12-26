@@ -1,0 +1,3 @@
+# Automatic Git-triggered builds are paused. Manual CLI/API deployments remain available.
+[build]
+  ignore = "exit 0"
