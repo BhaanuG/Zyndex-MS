@@ -116,8 +116,10 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
         }
 
         try {
+            if (!JwtTokenShape.isSignedCompact(token)) throw new IllegalArgumentException("Unsupported token format.");
             Claims claims = Jwts.parser()
                     .verifyWith(secretKey())
+                    .zip().clear().and()
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();

@@ -187,7 +187,9 @@ public class AuthSupport {
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid authorization token.");
             }
             try {
-                tokenClaims = Jwts.parser().verifyWith(secretKey()).build().parseSignedClaims(header.substring(7)).getPayload();
+                String compact = header.substring(7);
+                if (!JwtTokenShape.isSignedCompact(compact)) throw new IllegalArgumentException("Unsupported token format.");
+                tokenClaims = Jwts.parser().verifyWith(secretKey()).zip().clear().and().build().parseSignedClaims(compact).getPayload();
             } catch (Exception invalidToken) {
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid or expired authorization token.");
             }
