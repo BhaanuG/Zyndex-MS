@@ -30,7 +30,7 @@ public class SubscriptionIntegrationTest {
     @MockBean
     private JavaMailSender mailSender;
 
-    private static final String GATEWAY_SECRET = "zyndex-gateway-secret-123";
+    private static final String GATEWAY_SECRET = System.getenv("GATEWAY_SECRET");
 
     @BeforeEach
     public void setup() {

@@ -23,11 +23,9 @@ public class GatewaySecretFilter implements Filter {
 
         String gatewaySecret = httpRequest.getHeader("X-Gateway-Secret");
 
-        String expectedSecret = System.getenv("GATEWAY_SECRET") != null 
-                ? System.getenv("GATEWAY_SECRET") 
-                : "zyndex-gateway-secret-123";
+        String expectedSecret = System.getenv("GATEWAY_SECRET");
 
-        if (gatewaySecret == null || !java.security.MessageDigest.isEqual(
+        if (expectedSecret == null || expectedSecret.length() < 32 || gatewaySecret == null || !java.security.MessageDigest.isEqual(
                 expectedSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8),
                 gatewaySecret.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
             httpResponse.setStatus(HttpServletResponse.SC_FORBIDDEN);

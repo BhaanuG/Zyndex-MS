@@ -54,9 +54,7 @@ public class ContentIntegrationTest {
     }
 
     private String getGatewaySecret() {
-        return System.getenv("GATEWAY_SECRET") != null 
-                ? System.getenv("GATEWAY_SECRET") 
-                : "zyndex-gateway-secret-123";
+        return System.getenv("GATEWAY_SECRET");
     }
 
     @Test

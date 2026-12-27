@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import fs from 'fs';
 import net from 'net';
+import { randomBytes } from 'crypto';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -27,6 +28,12 @@ try {
     }
 } catch (e) {
     console.warn('[SYSTEM] Failed to load .env file:', e.message);
+}
+
+// Generate shared ephemeral development credentials when not explicitly configured.
+for (const key of ['JWT_SECRET', 'GATEWAY_SECRET']) {
+    if (!process.env[key]) process.env[key] = randomBytes(48).toString('hex');
+    if (Buffer.byteLength(process.env[key]) < 32) throw new Error(`${key} requires at least 32 bytes`);
 }
 
 // Robust dynamic JAVA_HOME discovery for local setup

@@ -484,9 +484,8 @@ public class AuthSupport {
 
     private SecretKey secretKey() {
         byte[] seed = properties.jwtSecret().getBytes(StandardCharsets.UTF_8);
-        byte[] key = new byte[Math.max(32, seed.length)];
-        System.arraycopy(seed, 0, key, 0, seed.length);
-        return Keys.hmacShaKeyFor(key);
+        if (seed.length < 32) throw new IllegalStateException("JWT_SECRET must be at least 32 bytes.");
+        return Keys.hmacShaKeyFor(seed);
     }
 
     public static boolean isValidEmail(String email) {

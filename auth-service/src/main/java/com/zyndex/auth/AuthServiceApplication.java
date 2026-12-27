@@ -33,7 +33,8 @@ public class AuthServiceApplication {
             if (!internalHosts.contains(request.getURI().getHost())) {
                 throw new java.io.IOException("Internal client refuses non-service destination.");
             }
-            String secret = System.getenv().getOrDefault("GATEWAY_SECRET", "zyndex-gateway-secret-123");
+            String secret = System.getenv("GATEWAY_SECRET");
+            if (secret == null || secret.length() < 32) throw new java.io.IOException("GATEWAY_SECRET must be configured.");
             request.getHeaders().set("X-Gateway-Secret", secret);
             request.getHeaders().set("X-Internal-Service", "auth-service");
             return execution.execute(request, body);

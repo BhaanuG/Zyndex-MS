@@ -76,4 +76,4 @@ eureka:
       defaultZone: http://localhost:8761/eureka/
 
 zyndex:
-  jwt-secret: ${JWT_SECRET:replace-this-with-a-long-random-secret}
+  jwt-secret: ${JWT_SECRET}

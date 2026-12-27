@@ -26,8 +26,9 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
     private final String jwtSecret;
     private final GatewaySessionVerifier verifier;
 
-    public JwtValidationFilter(@Value("${zyndex.jwt-secret:replace-this-with-a-long-random-secret}") String jwtSecret,
+    public JwtValidationFilter(@Value("${zyndex.jwt-secret}") String jwtSecret,
                                GatewaySessionVerifier verifier) {
+        if (jwtSecret == null || jwtSecret.getBytes(StandardCharsets.UTF_8).length < 32) throw new IllegalArgumentException("JWT_SECRET must be at least 32 bytes.");
         this.jwtSecret = jwtSecret;
         this.verifier = verifier;
     }
@@ -64,9 +65,10 @@ public class JwtValidationFilter implements GlobalFilter, Ordered {
         ServerHttpRequest request = exchange.getRequest();
         String path = request.getURI().getPath();
 
-        String gatewaySecret = System.getenv("GATEWAY_SECRET") != null 
-                ? System.getenv("GATEWAY_SECRET") 
-                : "zyndex-gateway-secret-123";
+        String gatewaySecret = System.getenv("GATEWAY_SECRET");
+        if (gatewaySecret == null || gatewaySecret.length() < 32) {
+            return onError(exchange, "Gateway configuration unavailable", "GATEWAY_CONFIG", HttpStatus.SERVICE_UNAVAILABLE);
+        }
 
         // Strip client-supplied security headers to prevent HTTP header spoofing and inject Gateway Secret
         ServerHttpRequest.Builder requestBuilder = request.mutate();

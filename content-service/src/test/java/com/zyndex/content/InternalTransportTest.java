@@ -10,7 +10,7 @@ class InternalTransportTest {
     @Test void trustedServiceIdentityIsAttachedToInternalRequest() {
         RestTemplate client = new ContentServiceApplication().restTemplate();
         var server = MockRestServiceServer.bindTo(client).build();
-        String secret = System.getenv().getOrDefault("GATEWAY_SECRET", "zyndex-gateway-secret-123");
+        String secret = System.getenv("GATEWAY_SECRET");
         server.expect(requestTo("http://access-service/api/access/check"))
                 .andExpect(header("X-Gateway-Secret", secret))
                 .andExpect(header("X-Internal-Service", "content-service"))

@@ -22,6 +22,10 @@ class JwtValidationFilterTest {
                 .signWith(Keys.hmacShaKeyFor(KEY.getBytes(StandardCharsets.UTF_8))).compact();
     }
 
+    @Test void rejectsWeakSigningKey() {
+        assertThrows(IllegalArgumentException.class, () -> new JwtValidationFilter("short", mock(GatewaySessionVerifier.class)));
+    }
+
     @Test void revokedJwtNeverReachesProtectedService() {
         GatewaySessionVerifier verifier = mock(GatewaySessionVerifier.class);
         when(verifier.verify(anyString(), anyString())).thenReturn(Mono.just(
