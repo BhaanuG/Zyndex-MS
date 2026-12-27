@@ -19,8 +19,8 @@
 <p align="center">
   <a href="#core-architectural-highlights"><img src="https://img.shields.io/badge/Architecture-Poly--Service%20Microservices-blueviolet?style=for-the-badge" alt="Architecture" /></a>
   <a href="#backend-runtime-specifications"><img src="https://img.shields.io/badge/Java-21%20LTS-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white" alt="Java 21 LTS" /></a>
-  <a href="#backend-runtime-specifications"><img src="https://img.shields.io/badge/Spring%20Boot-3.4.3-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Spring Boot 3.4.3" /></a>
-  <a href="#backend-runtime-specifications"><img src="https://img.shields.io/badge/Spring%20Cloud-2024.0.1-6DB33F?style=for-the-badge&logo=spring&logoColor=white" alt="Spring Cloud 2024.0.1" /></a>
+  <a href="#backend-runtime-specifications"><img src="https://img.shields.io/badge/Spring%20Boot-4.2.1-6DB33F?style=for-the-badge&logo=springboot&logoColor=white" alt="Spring Boot 4.2.1" /></a>
+  <a href="#backend-runtime-specifications"><img src="https://img.shields.io/badge/Spring%20Cloud-2026.0.1-6DB33F?style=for-the-badge&logo=spring&logoColor=white" alt="Spring Cloud 2026.0.1" /></a>
   <a href="#frontend-runtime-specifications"><img src="https://img.shields.io/badge/React-18.3.1-61DAFB?style=for-the-badge&logo=react&logoColor=black" alt="React 18" /></a>
   <a href="#frontend-runtime-specifications"><img src="https://img.shields.io/badge/Vite-6.4.6-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 6" /></a>
   <a href="#frontend-runtime-specifications"><img src="https://img.shields.io/badge/Tailwind%20CSS-4.1.12-38B2AC?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind CSS 4" /></a>
@@ -74,7 +74,7 @@
 | **Edge Gateway** | Spring Cloud Gateway on Netty (Reactive Non-Blocking I/O) | Sub-50ms reverse-proxy routing; global CORS & rate limiting |
 | **Service Registry** | Netflix Eureka Service Discovery | Real-time 30s heartbeat leasing & client-side load balancing |
 | **Perimeter Security** | `X-Gateway-Secret` Internal Header Validation | Downstream services block direct external access |
-| **Identity & Hashing** | Spring Security 6 + BCrypt (Adaptive Salt Factor 10) | Brute-force resistant credential storage |
+| **Identity & Hashing** | Spring Security 7.2.1 + BCrypt (Adaptive Salt Factor 10) | Brute-force resistant credential storage |
 | **Persistence Layer** | MySQL 8.4 LTS with InnoDB Engine | ACID transaction boundaries with relational referential integrity |
 | **Frontend Framework** | React 18.3.1 SPA via Vite 6 + Tailwind CSS 3.4 | Dynamic code-split bundle; client-side routing fallback |
 | **Sole Authority** | **Bhaanu G (Bhaanu Gali)** | All system designs, IP, and platform rights reserved |
@@ -101,7 +101,7 @@ flowchart TD
         EUREKA["Eureka Service Registry (Port 8761)\nHeartbeat Monitoring & Distributed Registry"]
     end
 
-    subgraph ServiceMesh["⚙️ Autonomous Domain Microservices (Java 21 LTS + Spring Boot 3.4.3)"]
+    subgraph ServiceMesh["⚙️ Autonomous Domain Microservices (Java 21 LTS + Spring Boot 4.2.1)"]
         AUTH["auth-service (8081)\nIdentity, 4-Digit OTP, 24h Trust, BCrypt"]
         CONTENT["content-service (8082)\nCatalog, PDFBox Slicing, Metadata"]
         ACCESS["access-service (8083)\nTier Entitlements, Quotas, Token Issuance"]
@@ -216,7 +216,7 @@ Academic institutions and independent publishers face severe digital content dis
 | **Project Name** | **Zyndex** |
 | **Primary Domain** | Enterprise Academic Resource Management & Tiered Content Delivery |
 | **Architecture** | Poly-Service Microservices orchestrated via Netflix Eureka and Spring Cloud Gateway |
-| **Backend Stack** | Java 21 LTS, Spring Boot 3.4.3, Spring Cloud 2024.0.1, Spring Security 6, JJWT 0.13.0, Spring JDBC |
+| **Backend Stack** | Java 21 LTS, Spring Boot 4.2.1, Spring Cloud 2026.0.1, Spring Security 7.2.1, JJWT 0.13.0, Spring JDBC |
 | **Frontend Stack** | Pure React 18.3.1 (JavaScript + JSX), Vite 6.4.6, Tailwind CSS 4.1.12, Recharts 2.15.2, Lucide Icons |
 | **Database Architecture** | MySQL 8.x with 5 isolated schemas (`zyndex_auth`, `zyndex_content`, `zyndex_access`, `zyndex_usage`, `zyndex_subscription`) |
 | **Authentication & Tokens**| JWT (HMAC-SHA256, 2h 30m session timeout, prompt at 2h), 4-digit numeric OTPs via SMTP, 24h trusted device bypass, BCrypt password hashing, RBAC |
@@ -224,7 +224,7 @@ Academic institutions and independent publishers face severe digital content dis
 | **Community & Compliance**| MIT License, Code of Conduct, Contributing Guide, Security Policy, Accessibility Statement, GitHub Issue & PR Templates |
 | **Inter-Service Security**| `X-Gateway-Secret` header validation via `GatewaySecretFilter` across all downstream services |
 | **Local Startup** | `npm run dev:all` (orchestrates all 7 Java microservices and the Vite frontend concurrently) |
-| **Compilation Status** | Focused Java compilation and security regression tests; Vite production build. Full integrated deployment verification is not yet recorded. |
+| **Compilation Status** | Maven compilation and packaging of all seven backend services; focused regression and local HTTP integration checks passed. Vite build previously passed; full MySQL deployment verification remains outstanding. |
 
 ---
 
@@ -1382,7 +1382,7 @@ d:\Zyndex\
 │       │   ├── LogController.java             # Endpoints: /api/logs (telemetry log queries and system event creation)
 │       │   ├── AccountEmailService.java       # SMTP email sender (signup confirmation, upgrade alerts, invoices)
 │       │   ├── AuthSupport.java               # JWT signing, claims extraction, password rules & university validation
-│       │   ├── SecurityConfig.java            # Spring Security 6 filter chain, CORS configuration & BCrypt encoder
+│       │   ├── SecurityConfig.java            # Spring Security 7.2.1 filter chain, CORS configuration & BCrypt encoder
 │       │   ├── GatewaySecretFilter.java       # Inter-service security filter checking X-Gateway-Secret
 │       │   ├── DbInitializer.java             # Automatic DDL initialization for users, otps, system_logs tables
 │       │   ├── SqlSupport.java                # Reusable SQL pagination and string sanitization helpers
@@ -1811,16 +1811,16 @@ sequenceDiagram
 
 ### Security verification snapshot
 
-The current source review covers 11 REST controllers, 115 mapping annotation declarations (including controller-level paths), and 8 frontend API modules. The latest focused local checks include password and OTP proofs, session revocation, service authentication, resource access, PDF preview generation, and payment reconciliation. Frontend production dependency audit reported zero known vulnerabilities at the time of the check. The latest Java unit/regression suite and frontend build are not substitutes for a full integration or production security test.
+The current source review covers 11 REST controllers and 8 frontend API modules. The latest local gateway tests and downstream HTTP perimeter tests exercised 117 distinct controller method/path mappings with both missing and forged service credentials. All seven backend modules package successfully with the supported Spring Boot 4.2.1 / Spring Cloud 2026.0.1 release train. The final focused Maven run passed 61 tests; an earlier full packaging pass included seven H2-backed integration tests. The latest checks cover OTP, password, logout/session revocation, terminated accounts, signed JWT format, service authentication, resource entitlements, PDF previews, and payment reconciliation. A runtime dependency re-scan covered 181 Maven coordinates; the JJWT library remains on the latest available version with strict application-side signed-token format and compression controls. Frontend production dependency audit previously reported zero known vulnerabilities. These are not substitutes for full production integration or security certification.
 
-Login-attempt throttling is per auth-service instance; distributed deployments require shared throttling and appropriate trusted proxy configuration. Before release, validate the current dependency tree, supported Spring Boot/Cloud versions, database migrations, cross-service paths, secrets, HTTPS, and real staging API workflows. Automatic Git-based build settings are disabled at repository level; confirm hosting integrations separately.
+Login-attempt throttling is per auth-service instance; distributed deployments require shared throttling and appropriate trusted proxy configuration. Before release, validate MySQL database migrations, cross-service paths, secrets, HTTPS, and real staging API workflows. The MySQL-backed end-to-end environment could not be started in the isolated test sandbox. Automatic Git-based build settings are disabled at repository level; confirm hosting integrations separately.
 
 ### 9.1 Security Operation Code Traceability Table
 
 | Security Concern | Exact File Path | Class / Method | Operational Responsibility |
 | :--- | :--- | :--- | :--- |
 | **JWT Generation & Signing** | `auth-service/.../com/zyndex/auth/AuthSupport.java` | `AuthSupport.signToken(Map user)` | Constructs token with subject (`id`), role, email, name, 150-minute expiration, and HMAC signature. |
-| **Edge JWT Validation** | `api-gateway/.../com/zyndex/gateway/JwtValidationFilter.java` | `JwtValidationFilter.filter(...)` | Validates the Bearer signature and expiration, then verifies current account status, role and session version before forwarding. |
+| **Edge JWT Validation** | `api-gateway/.../com/zyndex/gateway/JwtValidationFilter.java` | `JwtValidationFilter.filter(...)` | Validates the bounded, signed and uncompressed Bearer token, then verifies current account status, role and session version before forwarding. |
 | **Spoofed Header Stripping**| `api-gateway/.../JwtValidationFilter.java` | `JwtValidationFilter.filter(...)` | Strips client-supplied `X-User-Id`, `X-User-Role`, and `X-User-Email` headers to prevent header injection attacks. |
 | **Gateway Secret Signing** | `api-gateway/.../JwtValidationFilter.java` | `JwtValidationFilter.filter(...)` | Injects `X-Gateway-Secret` header into all downstream forwarded requests. |
 | **Inter-Service Secret Check**| `*/.../com/zyndex/*/GatewaySecretFilter.java` | `GatewaySecretFilter.doFilter(...)` | Enforces `X-Gateway-Secret` on all downstream microservices to block direct port access. |
@@ -2624,10 +2624,10 @@ Current tracked application source, configuration, tests and documentation (incl
 
 | Metric | Quantity |
 | :--- | ---: |
-| **Files** | 242 |
-| **Physical lines** | 61,658 |
-| **Whitespace-delimited words** | 224,203 |
-| **Text characters** | 3,369,030 |
+| **Files** | 253 |
+| **Physical lines** | 62,213 |
+| **Whitespace-delimited words** | 226,109 |
+| **Text characters** | 3,400,629 |
 | **Directories** | 108 |
 
 ### 17.3 Breakdown by File Extension
@@ -2636,14 +2636,14 @@ Current tracked application source, configuration, tests and documentation (incl
 | :--- | ---: | ---: | ---: | ---: |
 | `.css` | 5 | 909 | 2,053 | 20,333 |
 | `.html` | 1 | 30 | 68 | 883 |
-| `.java` | 85 | 12,472 | 51,955 | 652,542 |
+| `.java` | 96 | 12,989 | 53,814 | 682,345 |
 | `.js` | 22 | 5,242 | 23,755 | 784,406 |
 | `.json` | 3 | 6,140 | 11,733 | 183,169 |
 | `.jsx` | 100 | 35,008 | 127,769 | 1,647,393 |
 | `.md` | 5 | 535 | 4,274 | 34,078 |
-| `.xml` | 8 | 528 | 565 | 19,249 |
-| `.yml / .yaml` | 13 | 794 | 2,031 | 26,977 |
-| **Total** | 242 | 61,658 | 224,203 | 3,369,030 |
+| `.xml` | 8 | 564 | 610 | 20,814 |
+| `.yml / .yaml` | 13 | 796 | 2,033 | 27,208 |
+| **Total** | 253 | 62,213 | 226,109 | 3,400,629 |
 
 ### 17.4 Academic Catalog Categories & Curated Disciplines
 
