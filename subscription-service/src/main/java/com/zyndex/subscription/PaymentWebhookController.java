@@ -40,7 +40,8 @@ public class PaymentWebhookController {
 
         try {
             InputStream is = request.getInputStream();
-            byte[] rawBytes = is.readAllBytes();
+            byte[] rawBytes = is.readNBytes(65537);
+            if (rawBytes.length > 65536) throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "Webhook payload is too large.");
 
             Map<String, Object> result = paymentService.processWebhook(
                     rawBytes,

@@ -32,6 +32,9 @@ public class PaymentService {
     private final JavaMailSender mailSender;
     private final ObjectMapper objectMapper;
 
+    @Value("${WEBHOOK_SECRET:}")
+    private String webhookSecret;
+
     @Value("${payment.mode:UPI_DIRECT}")
     private String paymentMode;
 
@@ -258,34 +261,27 @@ public class PaymentService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Missing raw webhook payload body.");
         }
 
-        // Validate webhook signature
-        String webhookSecret = System.getenv("WEBHOOK_SECRET");
-        if (webhookSecret != null && !webhookSecret.isBlank()) {
-            if (signatureHeader == null || signatureHeader.isBlank()) {
-                throw new ApiException(HttpStatus.UNAUTHORIZED, "Missing webhook signature.");
-            }
-            try {
-                javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
-                mac.init(new javax.crypto.spec.SecretKeySpec(webhookSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-                byte[] expectedHmac = mac.doFinal(rawBodyBytes);
-                StringBuilder hex = new StringBuilder();
-                for (byte b : expectedHmac) {
-                    hex.append(String.format("%02x", b));
-                }
-                if (!java.security.MessageDigest.isEqual(
-                        hex.toString().getBytes(StandardCharsets.UTF_8),
-                        signatureHeader.trim().toLowerCase().getBytes(StandardCharsets.UTF_8))) {
-                    throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid webhook signature.");
-                }
-            } catch (ApiException ae) {
-                throw ae;
-            } catch (Exception e) {
-                throw new ApiException(HttpStatus.UNAUTHORIZED, "Webhook signature verification failed.");
-            }
-        } else if (signatureHeader != null && !signatureHeader.isBlank()) {
-            if ("wrong_signature".equalsIgnoreCase(signatureHeader) || "invalid_signature".equalsIgnoreCase(signatureHeader)) {
+        // Authenticate the exact request bytes before interpreting any transaction fields.
+        if (webhookSecret == null || webhookSecret.length() < 32) {
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Payment webhooks are not configured.");
+        }
+        if (rawBodyBytes.length > 65536) {
+            throw new ApiException(HttpStatus.PAYLOAD_TOO_LARGE, "Webhook payload is too large.");
+        }
+        if (signatureHeader == null || !signatureHeader.trim().matches("[0-9a-fA-F]{64}")) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Missing or invalid webhook signature.");
+        }
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(webhookSecret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] supplied = java.util.HexFormat.of().parseHex(signatureHeader.trim());
+            if (!java.security.MessageDigest.isEqual(mac.doFinal(rawBodyBytes), supplied)) {
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid webhook signature.");
             }
+        } catch (ApiException ae) {
+            throw ae;
+        } catch (Exception e) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Webhook signature verification failed.");
         }
 
         String rawPayloadString = new String(rawBodyBytes, StandardCharsets.UTF_8);
@@ -298,48 +294,46 @@ public class PaymentService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Malformed JSON webhook payload: " + e.getMessage());
         }
 
-        boolean isMockPayload = payload.containsKey("event") && (payload.get("event") instanceof Map);
-
-        // 2. Handle mock simulator payload format if present
-        if (isMockPayload) {
-            Map<String, Object> mockEvent = (Map<String, Object>) payload.get("event");
-            return handleMockWebhook(mockEvent);
+        // No simulator format, unsigned header defaults, or fuzzy event matching in the public callback.
+        if (!(payload.get("event") instanceof String eventValue)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "A signed payment event is required.");
         }
-
-        String rawEvent = payload.get("event") != null ? String.valueOf(payload.get("event")).toUpperCase() : (eventHeader != null ? eventHeader.toUpperCase() : "SUCCESS");
-        String event = "SUCCESS";
-        if (rawEvent.contains("FAIL")) {
-            event = "FAILED";
-        } else if (rawEvent.contains("EXPIR")) {
-            event = "EXPIRED";
-        } else if (rawEvent.contains("CANCEL")) {
-            event = "CANCELLED";
-        } else if (rawEvent.contains("SUCCESS") || rawEvent.contains("PAID")) {
-            event = "SUCCESS";
-        } else {
-            event = rawEvent;
+        String rawEvent = eventValue.trim().toUpperCase(Locale.ROOT);
+        String event = "PAID".equals(rawEvent) ? "SUCCESS" : rawEvent;
+        if (!Set.of("SUCCESS", "FAILED", "EXPIRED", "CANCELLED").contains(event)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Unsupported payment event.");
         }
 
         String paymentId = payload.get("paymentId") != null ? String.valueOf(payload.get("paymentId")) : null;
         String orderId = payload.get("orderId") != null ? String.valueOf(payload.get("orderId")) : null;
         String utr = payload.get("utr") != null ? String.valueOf(payload.get("utr")) : null;
-        String currency = payload.get("currency") != null ? String.valueOf(payload.get("currency")) : "INR";
-        Integer verificationLevel = payload.get("verificationLevel") instanceof Number n ? n.intValue() : 0;
-        String verificationTag = payload.get("verificationTag") != null ? String.valueOf(payload.get("verificationTag")) : "OBSERVED_VERIFIED";
+        String currency = payload.get("currency") instanceof String value ? value.trim() : null;
+        Integer verificationLevel = 1;
+        String verificationTag = "SIGNED_PROVIDER_WEBHOOK";
 
         Long amountPaise = null;
-        if (payload.get("amountPaise") instanceof Number n) {
-            amountPaise = n.longValue();
-        } else if (payload.get("amount") != null) {
-            try {
-                double r = Double.parseDouble(String.valueOf(payload.get("amount")));
-                amountPaise = Math.round(r * 100);
-            } catch (NumberFormatException ignored) {}
+        try {
+            if (payload.get("amountPaise") instanceof Number n) {
+                amountPaise = new java.math.BigDecimal(n.toString()).longValueExact();
+            } else if (payload.get("amount") != null) {
+                amountPaise = new java.math.BigDecimal(String.valueOf(payload.get("amount"))).movePointRight(2).longValueExact();
+            }
+        } catch (ArithmeticException | NumberFormatException invalidAmount) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid payment amount.");
+        }
+        if ("SUCCESS".equals(event) && (amountPaise == null || amountPaise <= 0
+                || currency == null || !currency.matches("[A-Z]{3}"))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Successful payments require an exact amount and currency.");
         }
 
-        String deliveryId = deliveryIdHeader != null && !deliveryIdHeader.isBlank()
-                ? deliveryIdHeader
-                : (payload.get("deliveryId") != null ? String.valueOf(payload.get("deliveryId")) : "dlv_" + UUID.randomUUID());
+        // Idempotency is derived from signed data, never from a mutable transport header.
+        String deliveryId;
+        try {
+            deliveryId = "sha256_" + java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("SHA-256").digest(rawBodyBytes));
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
 
         // 3. Webhook Delivery Idempotency Check (Stable Delivery ID deduplication)
         Integer existingDeliveryCount = jdbc.queryForObject(
@@ -354,10 +348,10 @@ public class PaymentService {
         // 4. Locate payment transaction record
         List<Map<String, Object>> existing = List.of();
         if (orderId != null && !orderId.isBlank()) {
-            existing = jdbc.queryForList("SELECT * FROM payments WHERE order_id = ? OR id = ? OR gateway_order_id = ?", orderId, orderId, orderId);
+            existing = jdbc.queryForList("SELECT * FROM payments WHERE order_id = ? OR id = ? OR gateway_order_id = ? FOR UPDATE", orderId, orderId, orderId);
         }
         if (existing.isEmpty() && paymentId != null && !paymentId.isBlank()) {
-            existing = jdbc.queryForList("SELECT * FROM payments WHERE id = ? OR gateway_payment_id = ?", paymentId, paymentId);
+            existing = jdbc.queryForList("SELECT * FROM payments WHERE id = ? OR gateway_payment_id = ? FOR UPDATE", paymentId, paymentId);
         }
 
         if (existing.isEmpty()) {
@@ -365,7 +359,27 @@ public class PaymentService {
             throw new ApiException(HttpStatus.NOT_FOUND, "Payment transaction record not found for orderId: " + orderId);
         }
 
+        if (existing.size() != 1) {
+            throw new ApiException(HttpStatus.CONFLICT, "Payment reference is ambiguous.");
+        }
         Map<String, Object> dbPayment = existing.get(0);
+        if (orderId != null && !orderId.isBlank()
+                && !orderId.equals(String.valueOf(dbPayment.get("order_id")))
+                && !orderId.equals(String.valueOf(dbPayment.get("id")))
+                && !orderId.equals(String.valueOf(dbPayment.get("gateway_order_id")))) {
+            throw new ApiException(HttpStatus.CONFLICT, "Payment order reference does not match.");
+        }
+        if (paymentId != null && !paymentId.isBlank()) {
+            String storedGatewayPayment = Objects.toString(dbPayment.get("gateway_payment_id"), "");
+            if (!storedGatewayPayment.isBlank() && !paymentId.equals(storedGatewayPayment)
+                    && !paymentId.equals(String.valueOf(dbPayment.get("id")))) {
+                throw new ApiException(HttpStatus.CONFLICT, "Payment reference does not match.");
+            }
+            List<Map<String, Object>> otherPayments = jdbc.queryForList(
+                    "SELECT id FROM payments WHERE (id = ? OR gateway_payment_id = ?) AND id <> ?",
+                    paymentId, paymentId, dbPayment.get("id"));
+            if (!otherPayments.isEmpty()) throw new ApiException(HttpStatus.CONFLICT, "Payment reference belongs to another order.");
+        }
         String dbPaymentId = String.valueOf(dbPayment.get("id"));
         String dbOrderId = String.valueOf(dbPayment.get("order_id"));
         Long userId = ((Number) dbPayment.get("user_id")).longValue();
@@ -373,6 +387,15 @@ public class PaymentService {
         String dbCurrency = String.valueOf(dbPayment.get("currency"));
         String planId = String.valueOf(dbPayment.get("plan_id"));
         String dbStatus = String.valueOf(dbPayment.get("status")).toUpperCase();
+
+        // A confirmed or manually reviewed payment is never downgraded by a later callback.
+        if ("SUCCESS".equals(dbStatus) || "REVIEW_REQUIRED".equals(dbStatus)) {
+            recordDelivery(deliveryId, dbPaymentId, dbOrderId, event, true, rawPayloadString, "IGNORED_FINAL_OR_REVIEW");
+            return Map.of("message", "Payment is already confirmed or under review.", "status", dbStatus);
+        }
+        if (!"SUCCESS".equals(event) && Set.of("FAILED", "EXPIRED", "CANCELLED").contains(dbStatus)) {
+            return Map.of("message", "Payment is already closed.", "status", dbStatus);
+        }
 
         // 5. Amount & Currency Strict Validation
         if (amountPaise != null && amountPaise != dbAmountPaise) {
@@ -392,7 +415,7 @@ public class PaymentService {
         }
 
         // 6. Check late-arriving payment after checkout expiry
-        if ("EXPIRED".equals(dbStatus) && "SUCCESS".equals(event)) {
+        if (Set.of("EXPIRED", "FAILED", "CANCELLED").contains(dbStatus) && "SUCCESS".equals(event)) {
             String reviewReason = "Payment verified after session expiry. Retained for manual reconciliation.";
             jdbc.update("UPDATE payments SET status = 'REVIEW_REQUIRED', review_reason = ?, utr = ? WHERE id = ?", reviewReason, utr, dbPaymentId);
             auditLog(dbPaymentId, dbOrderId, userId, "LATE_PAYMENT_REVIEW_REQUIRED", dbStatus, "REVIEW_REQUIRED", utr, reviewReason);
@@ -449,55 +472,6 @@ public class PaymentService {
         return Map.of("message", "Webhook received.", "status", event);
     }
 
-    private Map<String, Object> handleMockWebhook(Map<String, Object> mockEvent) {
-        String paymentId = String.valueOf(mockEvent.get("paymentId"));
-        String orderId = String.valueOf(mockEvent.get("orderId"));
-        String status = String.valueOf(mockEvent.get("status")).toUpperCase();
-        String planId = mockEvent.get("planId") != null ? String.valueOf(mockEvent.get("planId")).toUpperCase() : null;
-
-        List<Map<String, Object>> existing = jdbc.queryForList(
-                "SELECT * FROM payments WHERE id = ? OR order_id = ? OR gateway_payment_id = ?",
-                paymentId, orderId, paymentId
-        );
-        if (existing.isEmpty()) {
-            throw new ApiException(HttpStatus.NOT_FOUND, "Payment transaction record not found.");
-        }
-
-        Map<String, Object> dbPayment = existing.get(0);
-        String dbPaymentId = String.valueOf(dbPayment.get("id"));
-        String dbOrderId = String.valueOf(dbPayment.get("order_id"));
-        Long userId = ((Number) dbPayment.get("user_id")).longValue();
-        long amountPaise = ((Number) dbPayment.get("amount_paise")).longValue();
-        String dbPlanId = planId != null ? planId : String.valueOf(dbPayment.get("plan_id"));
-        String dbStatus = String.valueOf(dbPayment.get("status")).toUpperCase();
-
-        if ("SUCCESS".equals(dbStatus)) {
-            return Map.of("message", "Duplicate event ignored.", "paymentStatus", "SUCCESS");
-        }
-
-        if ("SUCCESS".equals(status)) {
-            activateSuccessfulSubscription(
-                    dbPaymentId,
-                    dbOrderId,
-                    userId,
-                    dbPlanId,
-                    amountPaise,
-                    paymentId,
-                    "UTR_MOCK_" + UUID.randomUUID().toString().substring(0, 8),
-                    "mock_delivery_" + UUID.randomUUID().toString().substring(0, 8),
-                    1,
-                    "DEVELOPER_SIMULATED"
-            );
-        } else {
-            jdbc.update("UPDATE payments SET status = ?, failure_reason = 'Simulated failure' WHERE id = ?", status, dbPaymentId);
-        }
-        return Map.of("message", "Mock webhook processed successfully.", "paymentStatus", status);
-    }
-
-    /**
-     * Atomically activates a subscription for a verified payment.
-     * Idempotent: repeated calls with same payment will not duplicate subscriptions.
-     */
     public synchronized void activateSuccessfulSubscription(
             String paymentId,
             String orderId,
