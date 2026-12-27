@@ -108,8 +108,11 @@ public class AccessController {
                     : 5;
             try {
                 Map<?, ?> usageStats = restTemplate.getForObject("http://usage-service/api/usage/views/user/" + userId + "/today", Map.class);
-                if (usageStats != null) {
-                    int todayCount = ((Number) usageStats.get("count")).intValue();
+                if (usageStats == null || !(usageStats.get("count") instanceof Number count) || count.longValue() < 0) {
+                    throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Unable to verify daily reading allowance.");
+                }
+                {
+                    long todayCount = count.longValue();
                     List<?> viewedResourceIds = (List<?>) usageStats.get("resourceIds");
                     
                     boolean alreadyViewed = false;
@@ -126,8 +129,10 @@ public class AccessController {
                         return Map.of("authorized", false, "reason", "Daily free reading limit reached (" + limit + " documents/day). Please upgrade your plan to continue reading.");
                     }
                 }
+            } catch (ApiException e) {
+                throw e;
             } catch (Exception e) {
-                System.err.println("Failed to check daily limit from usage-service: " + e.getMessage());
+                throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Unable to verify daily reading allowance.");
             }
             // Free users have full access to read all pages of any resource they have access to!
             return Map.of("authorized", true);

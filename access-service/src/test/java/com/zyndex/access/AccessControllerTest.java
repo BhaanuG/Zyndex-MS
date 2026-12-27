@@ -68,4 +68,19 @@ class AccessControllerTest {
         assertThat(res.get("pageLimit")).isEqualTo(7);
         assertThat(res.get("previewOnly")).isEqualTo(true);
     }
+    @Test
+    void freeReadingQuotaFailsClosedWhenUsageServiceUnavailable() {
+        when(restTemplate.getForObject(eq("http://usage-service/api/usage/views/user/1/today"), eq(Map.class)))
+                .thenThrow(new org.springframework.web.client.ResourceAccessException("fixture outage"));
+        assertThatThrownBy(() -> controller.check(roleRequest("user"), 1L, 2L, "READ", "user", "", "TEXTBOOK", "FREE"))
+                .isInstanceOf(ApiException.class)
+                .hasFieldOrPropertyWithValue("status", HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    @Test
+    void freeReadingQuotaAllowsKnownValidUsage() {
+        when(restTemplate.getForObject(eq("http://usage-service/api/usage/views/user/1/today"), eq(Map.class)))
+                .thenReturn(Map.of("count", 1, "resourceIds", java.util.List.of(3L)));
+        assertThat(controller.check(roleRequest("user"), 1L, 2L, "READ", "user", "", "TEXTBOOK", "FREE").get("authorized")).isEqualTo(true);
+    }
 }
