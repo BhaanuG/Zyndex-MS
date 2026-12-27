@@ -214,7 +214,7 @@ public class AuthSupport {
         if (user == null || !Boolean.TRUE.equals(bool(user.get("active")))) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "Invalid or inactive account.");
         }
-        if (Boolean.TRUE.equals(bool(user.get("terminated")))) {
+        if (Boolean.TRUE.equals(bool(user.get("is_terminated")))) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Your session was terminated by an administrator. Please contact administrator.");
         }
 
