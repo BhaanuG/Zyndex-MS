@@ -23,6 +23,7 @@ class AuthController {
     private final AuthSupport auth;
     private final AccountEmailService accountEmailService;
     private final OtpController otpController;
+    private final LoginAttemptLimiter loginAttempts = new LoginAttemptLimiter();
 
     AuthController(JdbcTemplate jdbc, AuthSupport auth, AccountEmailService accountEmailService, OtpController otpController) {
         this.jdbc = jdbc;
@@ -107,7 +108,7 @@ class AuthController {
 
     @PostMapping("/login")
     Map<String, Object> login(HttpServletRequest request, @RequestBody Map<String, Object> body) {
-        String email = AuthSupport.str(body.get("email"));
+        String email = AuthSupport.str(body.get("email")).trim().toLowerCase(java.util.Locale.ROOT);
         String password = AuthSupport.str(body.get("password"));
         String role = AuthSupport.str(body.get("role"));
         boolean preview = Boolean.TRUE.equals(body.get("preview"));
@@ -117,6 +118,8 @@ class AuthController {
         if (preview && !AuthSupport.isValidEmail(email)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Entered wrong email.");
         }
+        if (email.length() > 254 || password.length() > 1024) throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid credentials.");
+        loginAttempts.requireAllowed(email, AuthSupport.getClientIp(request));
         Map<String, Object> dbUser = auth.findUserByEmail(email);
         if (dbUser == null) {
             String clientProvidedIp = AuthSupport.str(body.get("clientIp"));
