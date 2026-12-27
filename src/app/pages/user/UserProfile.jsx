@@ -158,7 +158,7 @@ export default function UserProfile() {
       }
       setSessionsData((prev) => ({
         ...prev,
-        devices: (prev?.devices || []).filter((d) => d.device_token === currentToken),
+        devices: (prev?.devices || []).filter((d) => d.current_device),
       }));
       const refreshedSess = await userService.getActiveSessions();
       if (refreshedSess) {
@@ -823,19 +823,17 @@ export default function UserProfile() {
                     </h3>
 
                     {(() => {
-                      const currentToken = localStorage.getItem('zyndex_device_token') || localStorage.getItem('device_token') || '';
-                      // Exclude the current device token from other devices
-                      const otherRaw = (sessionsData.devices || []).filter((d) => !currentToken || d.device_token !== currentToken);
+                      // Exclude the current device from other devices
+                      const otherRaw = (sessionsData.devices || []).filter((d) => !d.current_device);
 
-                      // Group other sessions by device identity (operating_system + browser + device_token)
+                      // Group other sessions by non-secret device ID
                       const groupsMap = new Map();
                       otherRaw.forEach((sess) => {
-                        const key = sess.device_token || `${sess.operating_system}_${sess.browser}_${sess.device_name}`;
+                        const key = String(sess.id);
                         if (!groupsMap.has(key)) {
                           groupsMap.set(key, {
                             key,
-                            deviceToken: sess.device_token,
-                            deviceName: sess.device_name || 'Recognized Device',
+                                deviceName: sess.device_name || 'Recognized Device',
                             browser: sess.browser || 'Browser',
                             os: sess.operating_system || 'Device',
                             latestSession: sess,

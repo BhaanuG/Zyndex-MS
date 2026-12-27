@@ -1083,7 +1083,14 @@ class UserController {
                 "currentIp", currentIp,
                 "sessionTokenVersion",
                 user.get("session_token_version") != null ? user.get("session_token_version") : 1,
-                "devices", devices);
+                "devices", devices.stream().map(device -> sessionView(device, request.getHeader("X-Device-Token"))).toList());
+    }
+
+    static Map<String, Object> sessionView(Map<String, Object> device, String currentToken) {
+        Map<String, Object> view = new LinkedHashMap<>(device);
+        Object storedToken = view.remove("device_token");
+        view.put("current_device", currentToken != null && !currentToken.isBlank() && currentToken.equals(storedToken));
+        return view;
     }
 
     @PostMapping("/sessions/revoke-others")

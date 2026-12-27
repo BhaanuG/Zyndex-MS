@@ -98,11 +98,11 @@ export default function DeviceInfoModal({ isOpen, onClose, deviceGroup }) {
 
             <div className="bg-slate-50/80 border border-slate-200/70 rounded-xl p-3.5">
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                Device Token Fingerprint
+                Device ID
               </span>
               <div className="flex items-center gap-2">
                 <span className="font-mono text-[11px] font-semibold text-slate-700 bg-white px-2 py-1 rounded border border-slate-200">
-                  {d.device_token ? `${d.device_token.slice(0, 16)}...` : 'SECURE_TOKEN_ACTIVE'}
+                  {d.id != null ? String(d.id) : 'Recognized Device'}
                 </span>
               </div>
             </div>
