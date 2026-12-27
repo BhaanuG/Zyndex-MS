@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 class DbInitializer implements CommandLineRunner {
     private final JdbcTemplate jdbc;
     private final AppProperties properties;
-    private final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    private final BCryptPasswordEncoder passwordEncoder = new StrictBcryptPasswordEncoder();
 
     DbInitializer(JdbcTemplate jdbc, AppProperties properties) {
         this.jdbc = jdbc;
@@ -190,6 +190,9 @@ class DbInitializer implements CommandLineRunner {
             return;
         }
 
+        if (properties.mainAdminPassword() == null || properties.mainAdminPassword().isBlank()) {
+            throw new IllegalStateException("MAIN_ADMIN_PASSWORD is required to provision the initial administrator.");
+        }
         String passwordHash = passwordEncoder.encode(properties.mainAdminPassword());
         jdbc.update("INSERT INTO users (created_at, email, password, username, role, is_primary_admin) VALUES (NOW(), ?, ?, ?, 'ADMIN', 1)",
                 properties.mainAdminEmail(), passwordHash, properties.mainAdminName());

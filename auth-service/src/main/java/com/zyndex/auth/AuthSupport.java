@@ -26,7 +26,7 @@ public class AuthSupport {
     public final JdbcTemplate jdbc;
     public final AppProperties properties;
     public final org.springframework.web.client.RestTemplate restTemplate;
-    public final BCryptPasswordEncoder passwordEncoder = new BCryptPasswordEncoder();
+    public final BCryptPasswordEncoder passwordEncoder = new StrictBcryptPasswordEncoder();
 
     public AuthSupport(JdbcTemplate jdbc, AppProperties properties, org.springframework.web.client.RestTemplate restTemplate) {
         this.jdbc = jdbc;
@@ -515,7 +515,20 @@ public class AuthSupport {
         }
     }
 
+    void updatePasswordAndInvalidateTrust(long userId, String passwordHash) {
+        jdbc.update("""
+                UPDATE users u LEFT JOIN trusted_devices d ON d.user_id = u.id OR LOWER(d.email) = LOWER(u.email)
+                SET u.password = ?, u.session_token_version = u.session_token_version + 1,
+                    u.session_invalidation_reason = 'USER_REVOKED_OTHER_SESSIONS',
+                    d.is_trusted = FALSE, d.mfa_verified = FALSE, d.is_active = FALSE
+                WHERE u.id = ?
+                """, passwordHash, userId);
+    }
+
     public void validatePasswordStrength(String password) {
+        if (password != null && !StrictBcryptPasswordEncoder.validLength(password)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Password must be at most 72 UTF-8 bytes.");
+        }
         if (password == null || password.length() < 8) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Password must be at least 8 characters long.");
         }

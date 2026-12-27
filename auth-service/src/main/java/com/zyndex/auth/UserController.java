@@ -64,7 +64,9 @@ class UserController {
         String universityName = AuthSupport.str(body.get("universityName"));
         String registrationNo = AuthSupport.str(body.get("registrationNo"));
         String userType = AuthSupport.str(body.get("userType"));
-        String newPassword = AuthSupport.str(body.get("password"));
+        if (!AuthSupport.str(body.get("password")).isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Use the verified Change Password section.");
+        }
 
         if (name.isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Full Name is required.");
@@ -108,13 +110,6 @@ class UserController {
         String newReg = registrationNo.isBlank() ? "" : registrationNo;
         if (!newReg.equalsIgnoreCase(oldRegNo)) {
             changeSummaries.add("Registration / Roll No: Changed from '" + (oldRegNo.isBlank() ? "None" : oldRegNo) + "' to '" + (newReg.isBlank() ? "None" : newReg) + "'");
-        }
-
-        // If a new password is provided, validate strength and update hash
-        if (!newPassword.isBlank()) {
-            auth.validatePasswordStrength(newPassword);
-            jdbc.update("UPDATE users SET password = ? WHERE id = ?", auth.passwordEncoder.encode(newPassword), user.get("id"));
-            changeSummaries.add("Password: Changed to new secure credentials");
         }
 
         jdbc.update(
@@ -306,7 +301,7 @@ class UserController {
             oldRole = "STUDENT";
 
         // Prevent modifying primary admin account if not primary admin
-        if (Boolean.TRUE.equals(existingUser.get("is_primary_admin")) && !isPrimary) {
+        if (AuthSupport.bool(existingUser.get("is_primary_admin")) && !isPrimary) {
             throw new ApiException(HttpStatus.FORBIDDEN,
                     "Only the main administrator can modify the primary admin account.");
         }
@@ -325,6 +320,15 @@ class UserController {
         String role = roleChanged ? desiredRole : oldRole;
 
         String password = AuthSupport.str(body.get("password"));
+        if (!password.isBlank()) {
+            if (userId == AuthSupport.number(currentUser.get("id"))) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "Use the verified Change Password section.");
+            }
+            if ("admin".equalsIgnoreCase(oldRole) && !isPrimary) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "Only the main administrator can reset administrator credentials.");
+            }
+            auth.validatePasswordStrength(password);
+        }
         String userType = AuthSupport.str(body.get("userType"));
         String profession = AuthSupport.str(body.get("profession"));
         String collegeName = AuthSupport.str(body.get("collegeName"));
@@ -354,11 +358,12 @@ class UserController {
                     bio.isBlank() ? null : bio, userId);
         } else {
             jdbc.update(
-                    "UPDATE users SET username = ?, email = ?, role = ?, user_type = ?, profession = ?, college_name = ?, university_name = ?, registration_no = ?, bio = ?, password = ? WHERE id = ?",
+                    "UPDATE users SET username = ?, email = ?, role = ?, user_type = ?, profession = ?, college_name = ?, university_name = ?, registration_no = ?, bio = ? WHERE id = ?",
                     name, email, role, userType.isBlank() ? "Other" : userType,
                     profession.isBlank() ? null : profession, collegeName.isBlank() ? null : collegeName,
                     universityName.isBlank() ? null : universityName, registrationNo.isBlank() ? null : registrationNo,
-                    bio.isBlank() ? null : bio, auth.passwordEncoder.encode(password), userId);
+                    bio.isBlank() ? null : bio, userId);
+            auth.updatePasswordAndInvalidateTrust(userId, auth.passwordEncoder.encode(password));
         }
 
         boolean roleEmailSent = false;

@@ -367,6 +367,7 @@ class AuthController {
             throw new ApiException(HttpStatus.CONFLICT, "An account with this email already exists.");
         }
 
+        auth.validatePasswordStrength(password);
         // Verify that OTP verification was completed before submitting admin registration
         if (!otpController.consumeVerifiedOtp(email.toLowerCase(), "admin", "SIGNUP", AuthSupport.str(body.get("otpProof")))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Email OTP verification is required to submit an admin account request.");
@@ -511,7 +512,7 @@ class AuthController {
         if (!otpController.consumeVerifiedOtp(AuthSupport.str(user.get("email")).toLowerCase(), role, "PASSWORD_CHANGE", AuthSupport.str(body.get("otpProof")))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Verify the OTP before changing your password.");
         }
-        updatePasswordAndInvalidateTrust(AuthSupport.number(user.get("id")), auth.passwordEncoder.encode(newPassword));
+        auth.updatePasswordAndInvalidateTrust(AuthSupport.number(user.get("id")), auth.passwordEncoder.encode(newPassword));
         boolean emailSent = accountEmailService.sendPasswordChangedEmail(AuthSupport.str(user.get("name")), AuthSupport.str(user.get("email")));
         return Map.of("message", "Password updated successfully.", "notificationEmailSent", emailSent);
     }
@@ -541,7 +542,7 @@ class AuthController {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Verify the OTP and account details before resetting your password.");
         }
         String hash = auth.passwordEncoder.encode(newPassword);
-        updatePasswordAndInvalidateTrust(AuthSupport.number(existing.get("id")), hash);
+        auth.updatePasswordAndInvalidateTrust(AuthSupport.number(existing.get("id")), hash);
         boolean emailSent = accountEmailService.sendPasswordChangedEmail(AuthSupport.str(existing.get("username")), email);
         return Map.of("message", "Password reset successfully.", "notificationEmailSent", emailSent);
     }
@@ -564,19 +565,9 @@ class AuthController {
                 || !otpController.consumeVerifiedOtp(email.toLowerCase(), role, "PASSWORD_RESET", AuthSupport.str(body.get("otpProof")))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Verify the OTP and account details before resetting your password.");
         }
-        updatePasswordAndInvalidateTrust(AuthSupport.number(user.get("id")), auth.passwordEncoder.encode(newPassword));
+        auth.updatePasswordAndInvalidateTrust(AuthSupport.number(user.get("id")), auth.passwordEncoder.encode(newPassword));
         boolean emailSent = accountEmailService.sendPasswordChangedEmail(AuthSupport.str(user.get("username")), email);
         return Map.of("message", "Password reset successfully.", "notificationEmailSent", emailSent);
-    }
-
-    private void updatePasswordAndInvalidateTrust(long userId, String passwordHash) {
-        jdbc.update("""
-                UPDATE users u LEFT JOIN trusted_devices d ON d.user_id = u.id
-                SET u.password = ?, u.session_token_version = u.session_token_version + 1,
-                    u.session_invalidation_reason = 'USER_REVOKED_OTHER_SESSIONS',
-                    d.is_trusted = FALSE, d.mfa_verified = FALSE, d.is_active = FALSE
-                WHERE u.id = ?
-                """, passwordHash, userId);
     }
 
     @GetMapping("/verify-college")
