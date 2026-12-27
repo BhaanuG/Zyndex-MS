@@ -3,7 +3,7 @@ package com.zyndex.content;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -69,7 +69,7 @@ public class ContentIntegrationTest {
 
         mockServer.expect(requestTo("http://auth-service/api/users/10/profile"))
                 .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess("{\"id\": 10, \"name\": \"Test Student\", \"email\": \"student@zyndex.com\"}", MediaType.APPLICATION_JSON));
+                .andRespond(withSuccess("{\"id\": 10, \"name\": \"Test Student\", \"email\": \"student@example.test\"}", MediaType.APPLICATION_JSON));
 
         mockMvc.perform(get("/api/resources/1/file")
                         .header("X-User-Id", "10")
@@ -98,11 +98,7 @@ public class ContentIntegrationTest {
     }
 
     @Test
-    void testFlow4_AuthorizedDownload() throws Exception {
-        mockServer.expect(requestTo("http://access-service/api/access/check?userId=10&resourceId=1&permission=DOWNLOAD&role=admin&category=Computer+Science&type=TEXTBOOK&requiredPlan=FREE"))
-                .andExpect(method(HttpMethod.GET))
-                .andRespond(withSuccess("{\"authorized\": true}", MediaType.APPLICATION_JSON));
-
+    void testFlow4_DirectDownloadDisabledEvenForAdmin() throws Exception {
         mockMvc.perform(get("/api/resources/1/download")
                         .header("X-User-Id", "10")
                         .header("X-User-Role", "admin")

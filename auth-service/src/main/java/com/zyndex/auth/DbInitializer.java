@@ -2,14 +2,14 @@ package com.zyndex.auth;
 
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 @Component
 class DbInitializer implements CommandLineRunner {
     private final JdbcTemplate jdbc;
     private final AppProperties properties;
-    private final BCryptPasswordEncoder passwordEncoder = new StrictBcryptPasswordEncoder();
+    private final PasswordEncoder passwordEncoder = new StrictBcryptPasswordEncoder();
 
     DbInitializer(JdbcTemplate jdbc, AppProperties properties) {
         this.jdbc = jdbc;

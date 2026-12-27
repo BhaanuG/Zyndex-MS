@@ -32,6 +32,7 @@ class AccessControllerTest {
     private MockHttpServletRequest roleRequest(String role) {
         MockHttpServletRequest req = new MockHttpServletRequest();
         req.addHeader("X-User-Role", role);
+        req.addHeader("X-Internal-Service", "content-service");
         return req;
     }
 

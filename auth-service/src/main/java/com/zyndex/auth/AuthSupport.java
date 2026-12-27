@@ -6,7 +6,7 @@ import io.jsonwebtoken.security.Keys;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -26,7 +26,7 @@ public class AuthSupport {
     public final JdbcTemplate jdbc;
     public final AppProperties properties;
     public final org.springframework.web.client.RestTemplate restTemplate;
-    public final BCryptPasswordEncoder passwordEncoder = new StrictBcryptPasswordEncoder();
+    public final PasswordEncoder passwordEncoder = new StrictBcryptPasswordEncoder();
 
     public AuthSupport(JdbcTemplate jdbc, AppProperties properties, org.springframework.web.client.RestTemplate restTemplate) {
         this.jdbc = jdbc;

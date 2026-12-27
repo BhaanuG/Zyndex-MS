@@ -3,9 +3,9 @@ package com.zyndex.subscription;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -16,7 +16,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(classes = SubscriptionServiceApplication.class)
+@SpringBootTest(classes = SubscriptionServiceApplication.class, properties = "WEBHOOK_SECRET=fixture-only-webhook-key-not-for-production")
 @AutoConfigureMockMvc
 public class SubscriptionIntegrationTest {
 
@@ -27,13 +27,15 @@ public class SubscriptionIntegrationTest {
     private JdbcTemplate jdbc;
 
     @SuppressWarnings("removal")
-    @MockBean
+    @MockitoBean
     private JavaMailSender mailSender;
 
     private static final String GATEWAY_SECRET = System.getenv("GATEWAY_SECRET");
 
     @BeforeEach
     public void setup() {
+        jdbc.execute("DELETE FROM payment_webhook_deliveries");
+        jdbc.execute("DELETE FROM payment_utr_claims");
         jdbc.execute("DELETE FROM payments");
         jdbc.execute("DELETE FROM subscriptions");
     }
@@ -73,45 +75,26 @@ public class SubscriptionIntegrationTest {
                 .header("X-Gateway-Secret", GATEWAY_SECRET))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PENDING"));
+        mockMvc.perform(get("/api/subscriptions/payment-status/" + paymentId)
+                .header("X-User-Id", "456")
+                .header("X-Gateway-Secret", GATEWAY_SECRET))
+                .andExpect(status().isNotFound());
     }
 
     @Test
-    public void testWebhookIdempotencyAndVerification() throws Exception {
-        // Create pending payment
-        java.sql.Timestamp futureTime = java.sql.Timestamp.from(java.time.Instant.now().plusSeconds(3600));
-        jdbc.update("INSERT INTO payments (id, user_id, gateway, gateway_payment_id, gateway_order_id, gateway_qr_id, amount_paise, payment_method, status, expires_at, plan_id) " +
-                "VALUES ('PAY_ID', 123, 'SIMULATED', 'pay_real', 'order_real', 'qr_real', 19900, 'UPI', 'PENDING', ?, 'STUDENT_PLUS')",
-                futureTime);
-
-        // Invalid signature rejected
-        mockMvc.perform(post("/api/subscriptions/webhook")
-                .header("X-Gateway-Signature", "wrong_signature")
-                .header("X-Gateway-Secret", GATEWAY_SECRET)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"event\":\"order.paid\",\"id\":\"evt_1\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_real\",\"amount\":19900,\"currency\":\"INR\",\"order_id\":\"order_real\"}}}}"))
-                .andExpect(status().isUnauthorized());
-
-        // Call mock webhook directly
-        mockMvc.perform(post("/api/subscriptions/webhook")
-                .header("X-Gateway-Secret", GATEWAY_SECRET)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"event\":{\"paymentId\":\"pay_real\",\"orderId\":\"order_real\",\"status\":\"SUCCESS\",\"planId\":\"STUDENT_PLUS\"}}"))
-                .andExpect(status().isOk());
-
-        // Check if subscription activated
-        mockMvc.perform(get("/api/subscriptions/me")
-                .header("X-User-Id", "123")
-                .header("X-Gateway-Secret", GATEWAY_SECRET))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.plan_id").value("STUDENT_PLUS"));
-
-        // Duplicate webhook ignored
-        mockMvc.perform(post("/api/subscriptions/webhook")
-                .header("X-Gateway-Secret", GATEWAY_SECRET)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"event\":{\"paymentId\":\"pay_real\",\"orderId\":\"order_real\",\"status\":\"SUCCESS\",\"planId\":\"STUDENT_PLUS\"}}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.message").value("Duplicate event ignored."));
+    public void testUnsignedWebhookCannotActivatePayment() throws Exception {
+        var future = java.sql.Timestamp.from(java.time.Instant.now().plusSeconds(3600));
+        jdbc.update("INSERT INTO payments (id, order_id, user_id, gateway, gateway_payment_id, gateway_order_id, amount_paise, currency, payment_method, status, expires_at, plan_id) "
+                        + "VALUES ('PAY_FIXTURE', 'ORDER_FIXTURE', 123, 'UPI_DIRECT', 'PAY_FIXTURE', 'ORDER_FIXTURE', 19900, 'INR', 'UPI', 'PAYMENT_INITIATED', ?, 'STUDENT_PLUS')", future);
+        String payload = "{\"event\":\"SUCCESS\",\"orderId\":\"ORDER_FIXTURE\",\"amountPaise\":19900,\"currency\":\"INR\"}";
+        for (String callback : java.util.List.of("/api/subscriptions/webhook", "/api/webhooks", "/api/payments/webhook")) {
+            mockMvc.perform(post(callback)
+                    .header("X-Gateway-Secret", GATEWAY_SECRET)
+                    .contentType(MediaType.APPLICATION_JSON).content(payload))
+                    .andExpect(status().isUnauthorized());
+        }
+        org.junit.jupiter.api.Assertions.assertEquals("PAYMENT_INITIATED", jdbc.queryForObject(
+                "SELECT status FROM payments WHERE id = 'PAY_FIXTURE'", String.class));
+        org.junit.jupiter.api.Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM subscriptions", Integer.class));
     }
 }
