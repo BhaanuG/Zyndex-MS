@@ -111,6 +111,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in production environment}
       EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka-server:8761/eureka/
       GATEWAY_SECRET: ${GATEWAY_SECRET:?Set GATEWAY_SECRET in production environment}
+      # Comma-separated exact approved external resource hosts; blank disables remote retrieval.
+      RESOURCE_EXTERNAL_HOSTS: ${RESOURCE_EXTERNAL_HOSTS:-}
       MAIL_HOST: ${MAIL_HOST:-${OTP_SMTP_HOST:-smtp.gmail.com}}
       MAIL_PORT: ${MAIL_PORT:-${OTP_SMTP_PORT:-587}}
       MAIL_USERNAME: ${MAIL_USERNAME:-${OTP_SMTP_USER:-}}

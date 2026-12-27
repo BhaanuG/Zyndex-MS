@@ -975,8 +975,30 @@ class ResourceController {
     }
 
     private ResponseEntity<?> downloadExternalFile(String fileUrl, String title) {
-        try (InputStream stream = URI.create(fileUrl).toURL().openStream()) {
-            byte[] bytes = stream.readAllBytes();
+        URI source = ExternalResourcePolicy.requireApproved(fileUrl, System.getenv("RESOURCE_EXTERNAL_HOSTS"));
+        java.net.HttpURLConnection connection = null;
+        try {
+            ExternalResourcePolicy.requirePublicHost(source);
+            connection = (java.net.HttpURLConnection) source.toURL().openConnection();
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(10000);
+            connection.setInstanceFollowRedirects(false);
+            if (connection.getResponseCode() != 200 || connection.getContentLengthLong() > ExternalResourcePolicy.MAX_BYTES) {
+                throw new ApiException(HttpStatus.BAD_GATEWAY, "External resource is unavailable or exceeds the permitted size.");
+            }
+            byte[] bytes;
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+            try (InputStream stream = connection.getInputStream();
+                 var buffer = new java.io.ByteArrayOutputStream()) {
+                byte[] chunk = new byte[8192];
+                for (int count; (count = stream.read(chunk)) != -1;) {
+                    if (System.nanoTime() > deadline || buffer.size() + count > ExternalResourcePolicy.MAX_BYTES) {
+                        throw new ApiException(HttpStatus.BAD_GATEWAY, "External resource exceeds delivery limits.");
+                    }
+                    buffer.write(chunk, 0, count);
+                }
+                bytes = buffer.toByteArray();
+            }
             String filename = externalFilename(fileUrl, title);
             return ResponseEntity.ok()
                     .contentType(contentTypeForFile(filename))
@@ -985,7 +1007,9 @@ class ResourceController {
                     .header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
                     .body(bytes);
         } catch (IOException error) {
-            throw new ApiException(HttpStatus.BAD_GATEWAY, "Failed to download the external resource file.");
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "Failed to retrieve approved external resource.");
+        } finally {
+            if (connection != null) connection.disconnect();
         }
     }
 
@@ -1002,12 +1026,8 @@ class ResourceController {
 
     private String externalFilename(String fileUrl, String fallbackTitle) {
         String path = URI.create(fileUrl).getPath();
-        String candidate = Path.of(path).getFileName() == null ? "" : Path.of(path).getFileName().toString();
-        if (!candidate.isBlank()) {
-            return candidate;
-        }
-        String normalizedTitle = fallbackTitle == null || fallbackTitle.isBlank() ? "resource" : fallbackTitle.replaceAll("[^a-zA-Z0-9-_\\. ]", "").trim();
-        return normalizedTitle.isBlank() ? "resource" : normalizedTitle;
+        String candidate = path == null || path.isBlank() ? "" : path.substring(path.lastIndexOf('/') + 1);
+        return ExternalResourcePolicy.safeFilename(candidate, fallbackTitle);
     }
 
     private void requireAdmin(HttpServletRequest request) {
