@@ -54,4 +54,33 @@ class ResourceControllerSecurityTest {
         ApiException error = assertThrows(ApiException.class, () -> controller.serveFile(8L, request));
         assertEquals(org.springframework.http.HttpStatus.FORBIDDEN, error.status);
     }
+    @Test void pdfPreviewContainsOnlyAllowedPages(@org.junit.jupiter.api.io.TempDir java.nio.file.Path root) throws Exception {
+        var original = root.resolve("synthetic.pdf");
+        try (var document = new org.apache.pdfbox.pdmodel.PDDocument()) {
+            document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            document.addPage(new org.apache.pdfbox.pdmodel.PDPage());
+            document.save(original.toFile());
+        }
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        Map<String, Object> row = Map.of("id", 8L, "title", "Synthetic PDF", "file_url", "uploads/synthetic.pdf",
+                "category", "Science", "type", "BOOK", "required_plan", "STUDENT_PLUS");
+        when(jdbc.queryForList(contains("SELECT * FROM resources WHERE id"), eq(8L))).thenReturn(List.of(row));
+        when(jdbc.queryForList(contains("SELECT required_plan"), eq(8L))).thenReturn(List.of(row));
+        RestTemplate rest = mock(RestTemplate.class);
+        when(rest.getForObject(contains("/api/access/check?"), eq(Map.class)))
+                .thenReturn(Map.of("authorized", true, "pageLimit", 1));
+        ResourceController controller = new ResourceController(jdbc, new SqlSupport(), new AppProperties(root.toString(), "", ""), rest);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader("X-User-Id", "5");
+        request.addHeader("X-User-Role", "user");
+        var response = controller.serveFile(8L, request);
+        assertEquals("1", response.getHeaders().getFirst("X-Page-Limit"));
+        var preview = (org.springframework.core.io.FileSystemResource) response.getBody();
+        try (var doc = org.apache.pdfbox.Loader.loadPDF(preview.getFile())) {
+            assertEquals(1, doc.getNumberOfPages());
+        }
+        try (var doc = org.apache.pdfbox.Loader.loadPDF(original.toFile())) {
+            assertEquals(2, doc.getNumberOfPages());
+        }
+    }
 }
