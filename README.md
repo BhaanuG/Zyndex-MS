@@ -52,15 +52,15 @@
 
 ### Executive Architectural Abstract
 
-**Zyndex** is a production-grade, distributed academic learning and digital resource management platform designed for universities, campus libraries, research labs, and academic consortia. The platform eliminates content redistribution risks and resolves fragmented student entitlements through:
+**Zyndex** is a production-grade, distributed academic learning and digital resource management platform designed for universities, campus libraries, research labs, and academic consortia. The platform reduces content redistribution risks and resolves fragmented student entitlements through:
 
-- **Strict Cryptographic Perimeter**: Dynamic 4-digit TLS-relayed OTP authentication, multi-device session management with real-time active session monitoring, 24-hour trusted device recognition with daily midnight IST reset, single-session token version enforcement (`session_token_version`), and stateless HMAC-SHA256 JWT access tokens.
+- **Strict Cryptographic Perimeter**: Dynamic 4-digit TLS-relayed OTP authentication, multi-device session management with real-time active session monitoring, 24-hour trusted device recognition with daily midnight IST reset, single-session token version enforcement (`session_token_version`), and signed JWT access tokens that are checked against current session state.
 
-- **Zero-Leakage In-Memory PDF Slicing & Advanced Hardware Reader**: Proprietary academic documents are sliced on-the-fly in heap memory via Apache PDFBox for unverified and evaluation tiers, preventing client-side retrieval of complete files. The interactive in-browser PDF reader features persistent zoom across page turns, browser-style focal-point zoom for laptop trackpads (Ctrl+Wheel / 2-finger pinch) and touchscreens, and mobile horizontal swipe page transitions.
+- **Page-Limited PDF Slicing & Advanced Hardware Reader**: Proprietary academic documents are sliced on-the-fly in heap memory via Apache PDFBox for unverified and evaluation tiers, restricting complete-file delivery to entitled requests. The interactive in-browser PDF reader features persistent zoom across page turns, browser-style focal-point zoom for laptop trackpads (Ctrl+Wheel / 2-finger pinch) and touchscreens, and mobile horizontal swipe page transitions.
 
 - **Real-Time Telemetry Engine**: Continuous 15-second client heartbeat aggregation that accurately measures active reading duration, total unique readers, and concurrent live sessions.
 
-- **Dedicated UPI Checkout, 12-Hour Provisional Grace Period & Instant Reconciliation**: Dedicated multi-segment checkout route (`/Zyndex/User/:name/:email/Profile/Billing/:amount/Payment/:orderId/UTR/*`) featuring real-time analog clock hands with digital countdown (5-minute QR window, 10-minute UTR window), live UPI payment intent generation, automatic 12-hour instant provisional grace entitlement upon UTR submission, bank UTR hold verification, browser-authenticated invoice viewer (`/Zyndex/Invoice/:id`), and administrative reconciliation portal. Non-UPI rails (Cards, Net Banking, Wallets) are explicitly guarded under "Coming Soon" with simulated auto-settlement disabled.
+- **Dedicated UPI Checkout & Verified Reconciliation**: Dedicated multi-segment checkout route (`/Zyndex/User/:name/:email/Profile/Billing/:amount/Payment/:orderId/UTR/*`) featuring real-time analog clock hands with digital countdown (5-minute QR window, 10-minute UTR window), live UPI payment intent generation, pending bank-reference verification without granting unverified paid access, bank UTR hold verification, browser-authenticated invoice viewer (`/Zyndex/Invoice/:id`), and administrative reconciliation portal. Non-UPI rails (Cards, Net Banking, Wallets) are explicitly guarded under "Coming Soon" with simulated auto-settlement disabled.
 
 - **Unified Custom In-App Modal Dialog Framework**: Complete replacement of insecure native browser alert/confirm URL banners with unified, accessible, glassmorphic modal popups (`DialogContext`) across user and administrator workflows.
 
@@ -140,10 +140,10 @@ flowchart TD
 
 | Enterprise Dimension | Architectural Implementation | Engineering Benefit |
 | :--- | :--- | :--- |
-| **Edge Routing & Perimeter** | Spring Cloud Gateway on Netty (Non-Blocking Reactive I/O) | High throughput with sub-50ms round-trip latency across API routes. |
-| **Stateless Authentication** | HMAC-SHA256 Signed JWTs with Claims-based RBAC | Horizontal scalability without shared session state bottlenecks. |
+| **Edge Routing & Perimeter** | Spring Cloud Gateway on Netty (Non-Blocking Reactive I/O) | Reactive API routing; latency depends on hosting and workload. |
+| **Stateless Authentication** | HMAC-signed JWTs with Claims-based RBAC | Protected requests also verify current session version and account status at the auth service. |
 | **Two-Factor OTP Relay** | `java.security.SecureRandom` + TLS SMTP Mail Dispatch | Brute-force protected 4-digit numeric verification with 2-minute TTL. |
-| **Zero-Leakage PDF Slicing** | Dynamic in-memory Apache PDFBox Bytecode Stream | Non-paying clients never receive proprietary document streams. |
+| **Page-Limited PDF Slicing** | Dynamic in-memory Apache PDFBox Bytecode Stream | Restricts the online reader to entitled pages; no browser-based DRM guarantees against every form of copying. |
 | **Real-Time Telemetry** | 15-Second Ping Heartbeat Aggregation Engine | Real-time tracking of active readers and session lengths. |
 | **UPI Reconciliation Pipeline** | Direct UPI Deep Links + 12-Digit Bank UTR Hold Verification | Frictionless Indian payments without card credentials. |
 | **Accessibility Compliance** | WCAG 2.1 Level AA + Section 508 Standards | Fully keyboard navigatable with 4.5:1 contrast ratios and ARIA tags. |
@@ -216,7 +216,7 @@ Academic institutions and independent publishers face severe digital content dis
 | **Project Name** | **Zyndex** |
 | **Primary Domain** | Enterprise Academic Resource Management & Tiered Content Delivery |
 | **Architecture** | Poly-Service Microservices orchestrated via Netflix Eureka and Spring Cloud Gateway |
-| **Backend Stack** | Java 21 LTS, Spring Boot 3.4.3, Spring Cloud 2024.0.1, Spring Security 6, JJWT 0.11.5, Spring JDBC |
+| **Backend Stack** | Java 21 LTS, Spring Boot 3.4.3, Spring Cloud 2024.0.1, Spring Security 6, JJWT 0.13.0, Spring JDBC |
 | **Frontend Stack** | Pure React 18.3.1 (JavaScript + JSX), Vite 6.4.6, Tailwind CSS 4.1.12, Recharts 2.15.2, Lucide Icons |
 | **Database Architecture** | MySQL 8.x with 5 isolated schemas (`zyndex_auth`, `zyndex_content`, `zyndex_access`, `zyndex_usage`, `zyndex_subscription`) |
 | **Authentication & Tokens**| JWT (HMAC-SHA256, 2h 30m session timeout, prompt at 2h), 4-digit numeric OTPs via SMTP, 24h trusted device bypass, BCrypt password hashing, RBAC |
@@ -224,7 +224,7 @@ Academic institutions and independent publishers face severe digital content dis
 | **Community & Compliance**| MIT License, Code of Conduct, Contributing Guide, Security Policy, Accessibility Statement, GitHub Issue & PR Templates |
 | **Inter-Service Security**| `X-Gateway-Secret` header validation via `GatewaySecretFilter` across all downstream services |
 | **Local Startup** | `npm run dev:all` (orchestrates all 7 Java microservices and the Vite frontend concurrently) |
-| **Compilation Status** | **0 Errors, 0 Warnings** across all Maven projects and Vite production bundles |
+| **Compilation Status** | Focused Java compilation and security regression tests; Vite production build. Full integrated deployment verification is not yet recorded. |
 
 ---
 
@@ -343,9 +343,9 @@ This section provides an exhaustive, class-by-class and method-by-method technic
 
      - **Mapping**: `POST /api/auth/login`
 
-     - **Parameters**: `email`, `password`, `role` (default `"user"`), optional `deviceToken`, `deviceName`, `browser`, `os`, `isTrusted`.
+     - **Parameters**: `email`, `password`, `role` (default `"user"`), `loginProof` or a valid trusted `deviceToken`, and optional `deviceName`, `browser`, `os`, `isTrusted`.
 
-     - **Return**: Map containing `token` (7-day signed JWT) and sanitized `user` object.
+     - **Return**: Map containing `token` (150-minute signed JWT) and sanitized `user` object.
 
      - **Execution Sequence**:
 
@@ -363,7 +363,7 @@ This section provides an exhaustive, class-by-class and method-by-method technic
 
        7. If `deviceToken` is supplied, registers/updates the device session in `trusted_devices` table with `is_trusted` flag and expiration timestamp (midnight IST if trusted, 30 days retention for active session tracking).
 
-       8. Generates HMAC-SHA256 JWT via `auth.signToken(user)` containing updated `session_token_version`.
+       8. Generates HMAC-signed JWT via `auth.signToken(user)` containing updated `session_token_version`.
 
      - **Exceptions**: `ApiException(HttpStatus.UNAUTHORIZED)`, `ApiException(HttpStatus.FORBIDDEN)`.
 
@@ -758,7 +758,7 @@ This section provides an exhaustive, class-by-class and method-by-method technic
 
 - **Path**: `subscription-service/src/main/java/com/zyndex/subscription/PaymentWebhookController.java`
 
-- **Purpose**: Ingests automated payment gateway webhook callbacks, validating HMAC-SHA256 signatures, timestamps, and idempotency delivery IDs.
+- **Purpose**: Ingests automated payment gateway webhook callbacks, validating HMAC signatures, timestamps, and idempotency delivery IDs.
 
 ---
 
@@ -778,7 +778,7 @@ This section provides an exhaustive, class-by-class and method-by-method technic
 
   2. Extracts `Authorization: Bearer <token>`.
 
-  3. Validates HMAC-SHA256 signature and expiration using JJWT.
+  3. Validates HMAC signature and expiration using JJWT.
 
   4. Strips inbound client spoofed headers (`X-User-Id`, `X-User-Role`, `X-User-Email`).
 
@@ -904,7 +904,7 @@ Across the Zyndex microservices architecture, all transactional emails are rende
 
 3. **API Client**: `src/services/api/authService.js` issues `apiClient.post('/api/send-otp', payload)`.
 
-4. **API Gateway**: `api-gateway/src/main/java/com/zyndex/gateway/JwtValidationFilter.java` inspects path, identifies `/api/send-otp` in `PUBLIC_PATH_PREFIXES`, appends `X-Gateway-Secret`, and routes to `lb://auth-service`.
+4. **API Gateway**: `api-gateway/src/main/java/com/zyndex/gateway/JwtValidationFilter.java` inspects path, identifies `/api/send-otp` in `PUBLIC_PATHS`, appends `X-Gateway-Secret`, and routes to `lb://auth-service`.
 
 5. **Security Filter**: `auth-service/.../GatewaySecretFilter.java` checks secret match.
 
@@ -940,9 +940,9 @@ Across the Zyndex microservices architecture, all transactional emails are rende
 
    - Validates password via `passwordEncoder.matches(rawPassword, storedHash)`.
 
-   - Updates `last_active_at = NOW()` (critical for real-time telemetry analytics).
+   - Requires a valid single-use login proof or currently approved trusted device before JWT issuance. Updates `last_active_at = NOW()`.
 
-   - Generates JWT via `AuthSupport.signToken(user)` using HMAC-SHA256 secret. Claims include `sub`: user ID, `email`, `name`, `role`, and 7-day expiration.
+   - Generates JWT via `AuthSupport.signToken(user)` using HMAC signing secret. Claims include `sub`: user ID, `email`, `name`, `role`, and 150-minute expiration.
 
 6. **Frontend State**: `AuthContext.jsx` receives token and user object, stores token in `localStorage.setItem('auth_token', token)`, sets `currentUser`, and navigates to `/Zyndex/User/:name/:email/Home`.
 
@@ -1308,7 +1308,7 @@ This section compiles all operational constraints, entitlement gates, pricing ta
 | **UTR Review Hold** | Submission of 12-digit bank reference | `subscription-service/.../PaymentService.java` | `submitUtrForReview` | `payments.status = 'REVIEW_REQUIRED'` | Puts subscription on hold; alerts admins via email; shows In Hold badge. |
 | **Admin Payment Confirmation**| Admin manual approval in dashboard | `subscription-service/.../PaymentService.java` | `verifyAdminPayment` (`action=CONFIRM`) | `payments.status = 'SUCCESS'`, updates `subscriptions` | Activates membership, updates access service, sends upgrade email and invoice. |
 | **Inter-Service Isolation**| Direct service calls must provide `X-Gateway-Secret` | `*/.../GatewaySecretFilter.java` | `doFilter` | None | Blocks direct unauthorized port calls with HTTP 403 Forbidden. |
-| **Client Header Stripping**| Gateway purges client `X-User-*` headers | `api-gateway/.../JwtValidationFilter.java` | `filter` | None | Prevents identity spoofing; claims populated exclusively from verified JWT. |
+| **Client Header Stripping**| Gateway purges client `X-User-*` headers | `api-gateway/.../JwtValidationFilter.java` | `filter` | None | Prevents identity spoofing; identity populated from the authenticated authority after token validation. |
 | **Feedback Email Audit Loop**| Admin response or reaction to user feedback in admin console | `content-service/.../FeedbackController.java` & `ContactEmailService.java` | `respond` / `sendFeedbackResponseEmail` | Updates `feedback.admin_response`, `feedback.responded_at` | Automatically emails user their review details, rating, time, and the administrator's response comment. |
 | **Self-Service Account Deletion**| Explicit multi-step reason capture + 120s OTP verification + `CONFIRM` challenge phrase | `auth-service/.../UserController.java`, `DeleteAccountModal.jsx` | `deleteAccount` | Deletes user from `users`, cascades to related profile records | Deletes user, sends farewell email, and alerts platform maintainer (`Bhaanugali@gmail.com`). |
 | **Recognized Device Sessions** | Multi-device tracking with IP detection, login time, and independent revocation | `auth-service/.../UserController.java`, `UserProfile.jsx` | `getActiveSessions`, `revokeDeviceSession` | `trusted_devices` table | Displays active device vs all other browsers/devices; allows individual logout or global revoke. |
@@ -1322,7 +1322,7 @@ This section compiles all operational constraints, entitlement gates, pricing ta
 | **Strict Document DRM & Download Elimination** | Complete removal of offline file downloads for users and regular admins | `access-service/.../AccessController.java`, `content-service/.../ResourceController.java` | `check`, `download`, `createDownloadToken` | None | Blocks direct file downloads across users and regular admins. Ensures academic documents remain in-browser with secure streaming previews and watermarks. |
 | **Bidirectional Role Switching & Portal Stability** | Admin-to-User and User-to-Admin transitions increment session token version | `auth-service/.../UserController.java`, `AuthContext.jsx`, `redirectHelper.js` | `update`, `updateRole`, `resolveAuthRedirectPath` | Updates `users.session_token_version`, `users.role` | Immediately invalidates stale tokens holding obsolete roles. Clears cached redirect intents to prevent login bouncing loops and renders the designated portal smoothly. |
 | **Accurate Administrative Termination Modal** | Administrative force-logout surfaces dedicated Session Terminated modal with reason | `auth-service/.../AuthSupport.java`, `src/services/api/apiClient.js`, `SessionTimeoutModal.jsx` | `requireUser`, `apiClient.interceptors`, `SessionTimeoutModal` | Queries `users.is_terminated` | Dispatches `zyndex:session-expired` on HTTP 403 Forbidden with exact reason string instead of throwing unhandled 404 route errors to ErrorBoundary. |
-| **12-Hour Provisional Grace Period** | Submitting a 12-digit UTR immediately activates the chosen tier for 12 hours | `subscription-service/.../PaymentService.java`, `PaymentPage.jsx`, `Terms.jsx` | `submitUtrForReview`, `PaymentService` | Updates `subscriptions` and `payments` | Grants instantaneous access to higher-tier academic resources while banking statements are audited; automatically reverts to Free if rejected. |
+| **Verified Bank Reconciliation** | Valid unique UTR creates a pending review, not a paid entitlement | `subscription-service/.../PaymentService.java` | `submitUtrForReview` | Payment and UTR claim records | Paid entitlement changes only upon verified approval. |
 | **Single-Rail Active UPI Gateway** | Direct merchant UPI QR is the only active payment method; Cards, Net Banking, and Wallets are guarded | `PaymentPage.jsx`, `PaymentService.java` | `confirmSimulatedPayment`, `PaymentPage` | Prevents fake/simulated auto-settlement | Non-UPI gateways display accessible "Coming Soon" indicators, ensuring zero unverified payment activations across endpoints. |
 | **Persistent PDF Reader Zoom Across Pages** | Adjusting scale locks zoom magnification across page turns | `ResourceDetail.jsx`, `ResourceManagement.jsx` | `updatePdfScale`, `userHasCustomScaleRef` | Client-side viewer state | Prevents zoom from resetting on page turn, thumbnail click, or outline navigation; includes dedicated Reset Zoom control. |
 | **Browser-Style Focal Point Zoom & Gestures** | Laptop trackpad pinch (Ctrl+Wheel) and mobile 2-finger pinch zoom around cursor/fingers; swipe page turns | `ResourceDetail.jsx`, `ResourceManagement.jsx` | `handleWheel`, `handleTouchStart`, `handleTouchMove`, `handleTouchEnd` | Client-side viewer state | Centers zoom directly on pointed paragraph or diagram without jumping, and supports horizontal swipe page flips. |
@@ -1606,7 +1606,7 @@ Zyndex implements a hardened, poly-service microservices architecture. Communica
 
 - **Port**: `8081` | **Database**: `zyndex_auth`
 
-- **Responsibility**: User registration, credential verification, BCrypt password hashing, 4-digit email OTP generation and validation (120-second TTL), account profile management, system log tracking, and JWT issuance (7-day validity).
+- **Responsibility**: User registration, credential verification, BCrypt password hashing, 4-digit email OTP generation and validation (120-second TTL), account profile management, system log tracking, and JWT issuance (150-minute validity).
 
 - **Key Classes**:
 
@@ -1775,7 +1775,7 @@ graph TD
 
 ## 9. Security, Authentication & JWT Traceability
 
-Zyndex implements a defense-in-depth security model combining stateless JSON Web Tokens (JJWT), BCrypt password hashing (10 rounds), reactive edge token validation, and inter-service gateway secrets.
+Zyndex implements defense-in-depth with signed JWTs, BCrypt password hashing, second-factor proof enforcement, current session validation, and authenticated internal service calls. Resource retrieval and payment entitlement changes use server-side authorization. These controls require a properly configured deployment; local regression results are not a production security certification.
 
 ```mermaid
 sequenceDiagram
@@ -1789,38 +1789,44 @@ sequenceDiagram
     User->>Auth: POST /api/send-otp {"email": "student@univ.edu"}
     Auth->>DB: INSERT into otps (email, code, expires_at)
     Auth->>Mail: Send 4-digit numeric OTP via SMTP (120-second validity)
-    User->>Auth: POST /api/verify-otp {"email": "...", "otp": "123456"}
-    Auth->>DB: Validate code & mark verified
-    User->>Auth: POST /api/auth/register (name, email, password, userType)
+    User->>Auth: POST /api/verify-otp (email, 4-digit OTP, purpose)
+    Auth->>Auth: Validate code and issue single-use scoped proof
+    User->>Auth: POST /api/auth/register (name, email, password, userType, otpProof)
     Auth->>DB: INSERT into users (BCrypt password hash)
     
-    User->>Auth: POST /api/auth/login (email, password)
+    User->>Auth: POST /api/auth/login (email, password, loginProof or trusted device)
     Auth->>DB: SELECT user by email
-    Auth->>Auth: BCrypt.checkpw(password, hash)
+    Auth->>Auth: Verify password and consume second-factor proof or trusted device
     Auth->>Auth: AuthSupport.signToken(user)
     Auth-->>User: Return 200 OK with Bearer Token & UserProfile
 
     Note over User,GW: Subsequent Authenticated Requests
     User->>GW: GET /api/subscriptions/me (Authorization: Bearer <JWT>)
     GW->>GW: JwtValidationFilter: verify signature & expiration
-    GW->>GW: Extract claims: subject (userId), role, email, name
+    GW->>Auth: Verify live account, role and session version
     GW->>GW: Mutate request: inject X-User-Id, X-User-Role, X-Gateway-Secret
     GW->>Auth: Forward to downstream microservice
     Auth-->>User: 200 OK with requested domain payload
 ```
 
+### Security verification snapshot
+
+The current source review covers 11 REST controllers, 115 mapping annotation declarations (including controller-level paths), and 8 frontend API modules. The latest focused local checks include password and OTP proofs, session revocation, service authentication, resource access, PDF preview generation, and payment reconciliation. Frontend production dependency audit reported zero known vulnerabilities at the time of the check. The latest Java unit/regression suite and frontend build are not substitutes for a full integration or production security test.
+
+Login-attempt throttling is per auth-service instance; distributed deployments require shared throttling and appropriate trusted proxy configuration. Before release, validate the current dependency tree, supported Spring Boot/Cloud versions, database migrations, cross-service paths, secrets, HTTPS, and real staging API workflows. Automatic Git-based build settings are disabled at repository level; confirm hosting integrations separately.
+
 ### 9.1 Security Operation Code Traceability Table
 
 | Security Concern | Exact File Path | Class / Method | Operational Responsibility |
 | :--- | :--- | :--- | :--- |
-| **JWT Generation & Signing** | `auth-service/.../com/zyndex/auth/AuthSupport.java` | `AuthSupport.signToken(Map user)` | Constructs token with subject (`id`), role, email, name, 7-day expiration, and HMAC-SHA256 signature. |
-| **Edge JWT Validation** | `api-gateway/.../com/zyndex/gateway/JwtValidationFilter.java` | `JwtValidationFilter.filter(...)` | Extracts Bearer token, validates cryptographic signature and expiration, and intercepts unauthorized traffic. |
+| **JWT Generation & Signing** | `auth-service/.../com/zyndex/auth/AuthSupport.java` | `AuthSupport.signToken(Map user)` | Constructs token with subject (`id`), role, email, name, 150-minute expiration, and HMAC signature. |
+| **Edge JWT Validation** | `api-gateway/.../com/zyndex/gateway/JwtValidationFilter.java` | `JwtValidationFilter.filter(...)` | Validates the Bearer signature and expiration, then verifies current account status, role and session version before forwarding. |
 | **Spoofed Header Stripping**| `api-gateway/.../JwtValidationFilter.java` | `JwtValidationFilter.filter(...)` | Strips client-supplied `X-User-Id`, `X-User-Role`, and `X-User-Email` headers to prevent header injection attacks. |
 | **Gateway Secret Signing** | `api-gateway/.../JwtValidationFilter.java` | `JwtValidationFilter.filter(...)` | Injects `X-Gateway-Secret` header into all downstream forwarded requests. |
 | **Inter-Service Secret Check**| `*/.../com/zyndex/*/GatewaySecretFilter.java` | `GatewaySecretFilter.doFilter(...)` | Enforces `X-Gateway-Secret` on all downstream microservices to block direct port access. |
 | **Password Hashing** | `auth-service/.../com/zyndex/auth/AuthSupport.java` | `AuthSupport.passwordEncoder` | Standard BCryptPasswordEncoder(10) utilized during registration and password resets. |
-| **Password Strength Rules** | `auth-service/.../AuthSupport.java` | `AuthSupport.validatePasswordStrength` | Enforces minimum 8 characters, at least one uppercase letter, one digit, and one special character. |
-| **Public Route Whitelist** | `api-gateway/.../JwtValidationFilter.java` | `PUBLIC_PATH_PREFIXES` | Whitelists `/api/auth/login`, `/api/auth/register`, `/api/send-otp`, `/api/resources`, `/api/subscriptions/plans`. |
+| **Password Strength Rules** | `auth-service/.../AuthSupport.java` | `AuthSupport.validatePasswordStrength` | Enforces minimum 8 characters, maximum 72 UTF-8 bytes, at least one uppercase letter, one digit, and one special character. |
+| **Public Route Whitelist** | `api-gateway/.../JwtValidationFilter.java` | `PUBLIC_PATHS` | Allows explicitly enumerated public endpoints; resource file and internal endpoints are not generally public. |
 | **Frontend Token Injection**| `src/services/api/apiClient.js` | `apiClient.interceptors.request` | Intercepts all outgoing Axios HTTP calls and appends `Authorization: Bearer <auth_token>`. |
 | **Frontend Route Guards** | `src/app/components/ProtectedRoute.jsx` | `ProtectedRoute({ children, role })` | Evaluates user state from `AuthContext`; redirects unauthenticated sessions to login or blocks unauthorized roles. |
 | **Concurrent Multi-Device Sessions** | `auth-service/.../AuthController.java` & `UserController.java` | `AuthController.login(...)` & `UserController.getActiveSessions(...)` | Preserves active concurrent logins across multiple devices (e.g. mobile and desktop) without premature session invalidation while maintaining individual device tokens and 24-hour midnight resets. |
@@ -1838,14 +1844,14 @@ All client-facing requests route through the **API Gateway** on port `8080`.
 | `POST` | `/api/send-otp` | Public | `{"email": "student@univ.edu"}` | `{"message": "Verification code sent.", "expiresInSeconds": 120}` | Dispatches a 4-digit numeric OTP via SMTP with 120s TTL. |
 | `POST` | `/api/verify-otp` | Public | `{"email": "...", "otp": "1234"}` | `{"message": "OTP verified successfully."}` | Validates 4-digit OTP prior to account registration or login. |
 | `POST` | `/api/auth/register` | Public | `{"name": "...", "email": "...", "password": "...", "userType": "Student"}` | `{"message": "...", "user": {...}}` | Creates a new student account and sends welcome email. |
-| `POST` | `/api/auth/login` | Public | `{"email": "...", "password": "...", "role": "user", "deviceToken": "...", "browser": "...", "os": "..."}` | `{"token": "ey...", "user": {...}}` | Authenticates credentials, extracts real client IP, records device session in `trusted_devices`, and returns JWT. |
+| `POST` | `/api/auth/login` | Public | `{"email": "...", "password": "...", "role": "user", "deviceToken": "...", "loginProof": "...", "browser": "...", "os": "..."}` | `{"token": "ey...", "user": {...}}` | Authenticates credentials and verifies second factor, records device session, and returns JWT. Preview mode issues no JWT. |
 | `POST` | `/api/auth/check-login` | Public | `{"email": "...", "password": "...", "role": "user"}` | `{"message": "Credentials verified.", "user": {...}}` | Pre-validates credentials without issuing session token. |
 | `POST` | `/api/auth/check-trusted-device` | Public | `{"email": "...", "deviceToken": "..."}` | `{"trusted": true/false}` | Evaluates if device was trusted today prior to midnight IST. |
 | `POST` | `/api/auth/trust-device` | Public | `{"email": "...", "deviceToken": "...", "deviceName": "...", "browser": "...", "os": "...", "isTrusted": true}` | `{"message": "...", "expiresAt": "..."}` | Records or updates device login session and trust status. |
 | `POST` | `/api/auth/untrust-device` | Public | `{"email": "...", "deviceToken": "..."}` | `{"message": "Device trust removed successfully."}` | Clears 24-hour OTP bypass for the specified device token. |
 | `GET` | `/api/auth/account-details` | Public | Query: `email`, `role` | `{"fullName": "...", "email": "..."}` | Retrieves public profile name for password reset UI. |
 | `GET` | `/api/users/profile` | Student (`user`) | None | `{"id": 1, "name": "...", "email": "...", "subscriptionPlan": "STUDENT_PLUS"}` | Returns the authenticated student profile with active plan. |
-| `GET` | `/api/users/sessions` | Student (`user`) | None | `{"currentIp": "...", "devices": [...]}` | Retrieves active device sessions and login history for Security & Devices. |
+| `GET` | `/api/users/sessions` | Student (`user`) | None | `{"currentIp": "...", "devices": [...]}` | Retrieves account-owned device sessions, including a current-device indicator but no reusable device credential. |
 | `POST` | `/api/users/sessions/revoke-others` | Student (`user`) | `{"currentDeviceToken": "..."}` | `{"message": "...", "token": "..."}` | Invalidates other active device sessions and re-issues current JWT. |
 | `DELETE` | `/api/users/sessions/devices/{deviceId}` | Student (`user`) | Path: `deviceId` | `{"message": "...", "success": true}` | Terminates and removes a specific recognized device login session. |
 | `GET` | `/api/logs` | Admin (`admin`)| Query: `page`, `size`, `service`, `level`, `search` | `{"logs": [...], "total": 100, "stats": {...}}` | Paginated system audit logs with level counts. |
@@ -1858,7 +1864,7 @@ All client-facing requests route through the **API Gateway** on port `8080`.
 | `GET` | `/api/resources/{id}` | Public | Path: `id` | `{"id": 10, "title": "...", "category": "...", "rating": 4.8}` | Resource metadata and details. |
 | `GET` | `/api/resources/categories` | Public | None | `[{"name": "Computer Science", "count": 12}, ...]` | Category distribution across the catalog. |
 | `GET` | `/api/resources/{id}/file` | Student (`user`) | Query: `token` (optional short-lived UUID token) | Binary Stream (`application/pdf`) | Streams document; slices to 10 pages for free tier. |
-| `POST` | `/api/resources/{id}/download-token` | Student (`user`) | None | `{"token": "3fa85f64-5717-4562-b3fc-2c963f66afa6"}` | Generates a 60-second single-use download token. |
+| `POST` | `/api/resources/{id}/download-token` | Authenticated | None | 403 Forbidden | Direct downloads are disabled; use the authorized online reader. |
 | `POST` | `/api/resources/{id}/track-duration` | Student (`user`) | `{"duration": 15}` | `{"message": "Reading duration tracked."}` | Dispatches reader interval heartbeat duration. |
 | `POST` | `/api/resources` | Admin (`admin`)| Multipart form: `file`, `title`, `category`, `requiredPlan` | `{"message": "...", "resourceId": 25}` | Uploads PDF textbook and creates catalog record. |
 | `PUT` | `/api/resources/{id}` | Admin (`admin`)| Multipart form / Query params | `{"message": "Resource updated successfully."}` | Updates resource metadata or replaces document file. |
@@ -2313,14 +2319,14 @@ stateDiagram-v2
 
    - If user clicks **Cancel Payment**, the payment status updates to `CANCELLED` and remains visible in audit records.
 
-3. **UTR Submission Window & 12-Hour Instant Provisional Grace Period**:
+3. **UTR Submission Window & Bank Verification**:
 
    - When user clicks **I Have Paid**, the app transitions to the dedicated UTR submission URL:
      `/Zyndex/User/:name/:email/Profile/Billing/:amount/Payment/:orderId/UTR/:::::::::`
    - A 10-minute validity timer is initiated.
    - User enters their 12-digit bank reference UTR number.
    - Client dispatches `POST /api/payments/submit-utr`. Status transitions to **`REVIEW_REQUIRED`** (**In Hold**).
-   - **Automatic 12-Hour Provisional Grace Access**: To prevent research disruption while statements are reconciled, the user immediately receives full access to their requested subscription tier for 12 hours. Upon administrator approval, the plan is marked fully active; if declined, it reverts safely to Free.
+   - **Verified Paid Access**: A valid, unique 12-digit UTR is recorded for administrator reconciliation. Paid access changes only after bank verification and approval; existing verified entitlements are preserved.
    - Asynchronously triggers instant notification email to `Bhaanugali@gmail.com` with formatted HTML order and audit details.
    - If someone copies and pastes the payment URL after completion or cancellation, anti-tamper security renders the final order details rather than re-initiating the checkout session.
    - **Active Payment Method Policy**: UPI QR is the actively supported payment method. Other payment tabs (Credit/Debit Cards, Net Banking, and Digital Wallets) are guarded under "Coming Soon" with unverified simulated payments strictly disabled.
@@ -2356,8 +2362,8 @@ This incident response guide provides actionable instructions for resolving comm
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Port already in use** | `*/src/main/resources/application.yml` | Application Bootstrap | Startup stacktrace: `Port 8080 was already in use` | Previous Java process or orphaned node service holding port | In PowerShell, run `netstat -ano \| findstr :<PORT>`. Identify PID and kill with `taskkill /F /PID <PID>`. |
 | **Eureka registration failure** | `*/src/main/resources/application.yml` | `EurekaClientConfigBean` | Service log: `DiscoveryClient - registration failed` | Microservice launched before `eureka-server` finished bootstrapping on 8761 | Start `eureka-server` first and wait for `Started EurekaServerApplication`. Downstream services will auto-retry. |
-| **401 Unauthorized on API requests**| `api-gateway/.../JwtValidationFilter.java` | `JwtValidationFilter.filter` | Gateway log: `ExpiredJwtException` or `SignatureException` | Token expired (7-day validity exceeded) or `JWT_SECRET` mismatch between Gateway and Auth service | Verify `JWT_SECRET` in `api-gateway/application.yml` matches `auth-service/application.yml`. Log in again from `/Zyndex/User/Log-In`. |
-| **403 Forbidden on Admin screens** | `api-gateway/.../JwtValidationFilter.java` | `JwtValidationFilter.filter` | Gateway log: `Role mismatch: Expected ADMIN but got USER` | Student account attempting to access `/Zyndex/Admin/**` routes | Check database: run `UPDATE zyndex_auth.users SET role='ADMIN' WHERE email='...';`. Re-login to acquire updated JWT. |
+| **401 Unauthorized on API requests**| `api-gateway/.../JwtValidationFilter.java` | `JwtValidationFilter.filter` | Gateway log: `ExpiredJwtException` or `SignatureException` | Token expired (150-minute validity exceeded) or `JWT_SECRET` mismatch between Gateway and Auth service | Verify both services receive the same configured `JWT_SECRET` environment variable. Log in again from `/Zyndex/User/Log-In`. |
+| **403 Forbidden on Admin screens** | `api-gateway/.../JwtValidationFilter.java` | `JwtValidationFilter.filter` | Gateway log: `Role mismatch: Expected ADMIN but got USER` | Student account attempting to access `/Zyndex/Admin/**` routes | Use the authorized administrator account provisioning workflow; do not change database roles to bypass authorization. |
 | **Direct service port call returns 403**| `*/.../GatewaySecretFilter.java` | `GatewaySecretFilter.doFilter` | Service log: `Missing or invalid X-Gateway-Secret` | Calling microservice directly (e.g. `http://localhost:8081/api/...`) without going through Gateway | Route client traffic through API Gateway on port `8080`. When testing via Postman, pass header `X-Gateway-Secret: zyndex-gateway-secret-123`. |
 | **Payment stuck in In Hold (`REVIEW_REQUIRED`)** | `subscription-service/.../PaymentService.java`| `PaymentService.verifyAdminPayment` | `payment_audit_logs: UTR_SUBMITTED_HOLD` | Normal operational workflow: student submitted UTR; awaiting admin verification | Log into `/Zyndex/Admin/.../Payments`, locate the order, verify the 12-digit UTR against bank statement, and click **Confirm & Verify**. |
 | **OTP email not received** | `auth-service/.../AccountEmailService.java` | `AccountEmailService.sendSignupConfirmationEmail` | `MailSendException: Authentication failed` | Invalid Gmail SMTP App Password or missing `OTP_SMTP_PASS` in `.env` | Generate a 16-character App Password under Google Account Security and configure `OTP_SMTP_USER` and `OTP_SMTP_PASS`. |
@@ -2423,8 +2429,10 @@ OTP_SMTP_HOST=smtp.gmail.com
 OTP_SMTP_PORT=587
 OTP_SMTP_USER=<YOUR_GMAIL_ADDRESS>
 OTP_SMTP_PASS=<YOUR_GMAIL_16_CHAR_APP_PASSWORD>
-RECEIVER_UPI_ID=zyndex@icici
+RECEIVER_UPI_ID=<YOUR_CONFIGURED_UPI_ID>
 ```
+
+Use distinct random values of at least 32 bytes for JWT and gateway credentials; keep them out of Git. The local all-services launcher generates ephemeral values if absent; direct launches and integration tests need the environment configured. Production services should be upgraded together. External resource retrieval is disabled unless exact approved HTTPS hosts are configured via `RESOURCE_EXTERNAL_HOSTS`.
 
 ### 14.4 Step 3: Compile Backend Microservices
 
@@ -2610,39 +2618,32 @@ Production builds and updates are deployed using the automated deployment script
 
 ### 17.1 Measurement Methodology
 
-Statistics were calculated using a native filesystem audit executed across all source files, configuration manifests, stylesheets, templates, and documentation.
-- **Inclusion Criteria**: All application-owned source code (`.jsx`, `.js`, `.java`, `.css`, `.json`, `.yml`, `.html`, `.md`).
+Current tracked application source, configuration, tests and documentation (including new security files) were counted by extension. Generated output, dependencies, Git internals, and this README itself are excluded to prevent self-referential statistics. Lines are physical lines, words are whitespace-delimited tokens, and characters are decoded text characters, not bytes.
 
-- **Exclusion Criteria**: Compiled outputs (`target/`, `dist/`), external package dependencies (`node_modules/`), version control internals (`.git/`), IDE settings (`.vscode/`), and temporary scratch scripts.
+### 17.2 Codebase Summary
 
-### 17.2 Codebase Granular Character, Word, File & Line Counts
+| Metric | Quantity |
+| :--- | ---: |
+| **Files** | 242 |
+| **Physical lines** | 61,658 |
+| **Whitespace-delimited words** | 224,203 |
+| **Text characters** | 3,369,030 |
+| **Directories** | 108 |
 
-| Metric Category | Measured Quantity | Description & Character Breakdown |
-| :--- | :--- | :--- |
-| **Total Source Files** | **217 Files** | Application-owned source, configuration, template, and schema manifests |
-| **Total Folders / Directories** | **105 Folders** | Structured source modules, microservice packages, and asset directories |
-| **Total Lines of Code (LOC)** | **63,701 Lines** | Formatted newline-delimited source code lines |
-| **Total Word Count** | **241,500 Words** | Complete lexical words across application codebase |
-| **Overall Character Count** | **2,939,008 Characters** | Total byte stream character volume |
-| **Alphabets / Letters (`a-z, A-Z`)** | **1,593,076 Characters** | 54.20% of total character stream |
-| **Digits & Numbers (`0-9`)** | **72,239 Characters** | 2.46% of total character stream |
-| **Symbols, Operators & Punctuation** | **391,861 Characters** | 13.33% of total character stream (brackets, tags, operators) |
-| **Whitespace & Formatting (`\s`)** | **881,832 Characters** | 30.00% of total character stream (indentation, newlines) |
+### 17.3 Breakdown by File Extension
 
-### 17.3 Breakdown by File Extension & Domain
-
-| Extension | Category / Role | File Count | Line Count | Word Count | Character Count |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **`.jsx`** | React UI Components & Pages | **100 Files** | **35,079 Lines** | **128,173 Words** | **1,653,126 Chars** |
-| **`.java`** | Spring Boot Microservices Backend | **64 Files** | **11,388 Lines** | **48,040 Words** | **590,868 Chars** |
-| **`.js`** | JavaScript API Clients & Utilities | **17 Files** | **5,125 Lines** | **16,907 Words** | **178,200 Chars** |
-| **`.json`** | Package & Dependency Manifests | **3 Files** | **6,167 Lines** | **11,760 Words** | **183,551 Chars** |
-| **`.md`** | Technical Architecture Documentation | **6 Files** | **3,685 Lines** | **31,991 Words** | **266,295 Chars** |
-| **`.css`** | Tailwind CSS & Theme Stylesheets | **5 Files** | **909 Lines** | **2,053 Words** | **20,333 Chars** |
-| **`.yml / .yaml`** | Spring Cloud & Gateway Configurations| **13 Files** | **790 Lines** | **1,943 Words** | **26,503 Chars** |
-| **`.xml`** | Maven POM Multi-Module Descriptors | **8 Files** | **528 Lines** | **565 Words** | **19,249 Chars** |
-| **`.html`** | Single-Page Application Entry Root | **1 File** | **30 Lines** | **68 Words** | **883 Chars** |
-| **Overall Total** | **Full Stack Application** | **217 Files** | **63,701 Lines** | **241,500 Words** | **2,939,008 Chars** |
+| Extension | Files | Lines | Words | Characters |
+| :--- | ---: | ---: | ---: | ---: |
+| `.css` | 5 | 909 | 2,053 | 20,333 |
+| `.html` | 1 | 30 | 68 | 883 |
+| `.java` | 85 | 12,472 | 51,955 | 652,542 |
+| `.js` | 22 | 5,242 | 23,755 | 784,406 |
+| `.json` | 3 | 6,140 | 11,733 | 183,169 |
+| `.jsx` | 100 | 35,008 | 127,769 | 1,647,393 |
+| `.md` | 5 | 535 | 4,274 | 34,078 |
+| `.xml` | 8 | 528 | 565 | 19,249 |
+| `.yml / .yaml` | 13 | 794 | 2,031 | 26,977 |
+| **Total** | 242 | 61,658 | 224,203 | 3,369,030 |
 
 ### 17.4 Academic Catalog Categories & Curated Disciplines
 
@@ -2675,7 +2676,7 @@ To assist open-source contributors, university faculty, scholars, and technical 
 
 ### 18.1 Frontend & Application Layer Acronyms
 
-- **SPA (Single-Page Application)**: An application rendering paradigm where the master HTML shell (`index.html`) is delivered once. As scholars navigate between distinct views (such as the 10-category catalog, dynamic PDF reader, or administrative analytics consoles), client-side routing dynamically renders components in **0 milliseconds** without triggering full browser reloads or blank white screens.
+- **SPA (Single-Page Application)**: An application rendering paradigm where the master HTML shell (`index.html`) is delivered once. As scholars navigate between distinct views (such as the 10-category catalog, dynamic PDF reader, or administrative analytics consoles), client-side routing dynamically renders components without requiring a full reload without triggering full browser reloads or blank white screens.
 
 - **UI (User Interface)**: The visual, interactive presentation layer (buttons, menus, cards, forms, color palettes, and typography) that scholars and administrators see and interact with on screen.
 
@@ -2768,7 +2769,7 @@ To make Zyndex easily understandable for students, educators, developers, resear
 
 - **How It Works in Plain English**: A Single-Page Application does **not** mean that Zyndex is a website with only one page. Zyndex is a massive, multi-page academic library platform featuring more than 20 distinct screens (User Home, Academic Catalog, PDF Document Reader, Pricing Plans, Payment Checkout, Administrative Telemetry Hubs, and User Management). 
 
-- **Application in Zyndex**: When a user first opens `https://zyndex.netlify.app`, their web browser downloads the core application frame (`index.html`), stylesheet themes, and the React script bundle once. From that moment onward, when a student clicks from their Home screen to view an Artificial Intelligence textbook or an administrator navigates to the live payment approval console, the client-side router (`react-router-dom`) swaps the content on screen **instantaneously (0 milliseconds)**. No full page reloads occur, no white screens flash, and the user enjoys a smooth, desktop-like app experience while the browser URL bar updates naturally and allows direct bookmarking and link sharing.
+- **Application in Zyndex**: When a user first opens `https://zyndex.netlify.app`, their web browser downloads the core application frame (`index.html`), stylesheet themes, and the React script bundle once. From that moment onward, when a student clicks from their Home screen to view an Artificial Intelligence textbook or an administrator navigates to the live payment approval console, the client-side router (`react-router-dom`) swaps the content on screen client-side. No full page reloads occur, no white screens flash, and the user enjoys a smooth, desktop-like app experience while the browser URL bar updates naturally and allows direct bookmarking and link sharing.
 
 ---
 
@@ -2852,7 +2853,7 @@ To make Zyndex easily understandable for students, educators, developers, resear
 
 - **How It Works in Plain English**: In traditional web systems, the server saves every logged-in user in its own memory or database (a "session"). As user volume scales into tens of thousands, server memory fills up. Stateless authentication replaces server-stored sessions with a digitally signed cryptographic token (a JSON Web Token). The token contains the user's ID, role, and expiration timestamp. Because it is signed with a secret key known only to the backend, the server can instantly verify that the token is authentic without checking a database.
 
-- **Application in Zyndex**: Zyndex uses **JJWT (Java JWT)** with the **HMAC-SHA256** cryptographic algorithm. Upon successful login, `auth-service` generates a signed token and delivers it to the browser. Every subsequent request includes this token in the `Authorization: Bearer <token>` header. The API Gateway validates the token signature in sub-millisecond time and permits authorized requests to pass through.
+- **Application in Zyndex**: Zyndex uses **JJWT (Java JWT)** with the **HMAC-SHA256** cryptographic algorithm. Upon successful login, `auth-service` generates a signed token and delivers it to the browser. Every subsequent request includes this token in the `Authorization: Bearer <token>` header. The API Gateway validates the token signature and current session state before permitting authorized requests to pass through.
 
 ---
 
@@ -2980,7 +2981,7 @@ To make Zyndex easily understandable for students, educators, developers, resear
 
 - **How It Works in Plain English**: Traditional web bundlers (like Webpack) bundle every JavaScript file into a massive file before running. Vite leverages native browser ES Modules (ESM) to serve source files on-demand during development and utilizes **Rollup** and **esbuild** for high-speed production bundling.
 
-- **Application in Zyndex**: Zyndex uses **Vite 6** to build its 99 React components and application utilities. Local cold-start server initialization completes in under **300 milliseconds**, and Hot Module Replacement (HMR) updates components on the developer screen instantaneously upon saving. Production builds compile cleanly in less than 13 seconds.
+- **Application in Zyndex**: Zyndex uses **Vite 6** to build its 99 React components and application utilities. Vite supports local development, and Hot Module Replacement (HMR) updates components on the developer screen instantaneously upon saving. Production builds are generated with Vite; timing depends on the environment.
 
 ---
 
