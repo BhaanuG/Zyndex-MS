@@ -1811,9 +1811,9 @@ sequenceDiagram
 
 ### Security verification snapshot
 
-The current source review covers 11 REST controllers and 8 frontend API modules. The latest local gateway tests and downstream HTTP perimeter tests exercised 117 distinct controller method/path mappings with both missing and forged service credentials. All seven backend modules package successfully with the supported Spring Boot 4.2.1 / Spring Cloud 2026.0.1 release train. The final focused Maven run passed 61 tests; an earlier full packaging pass included seven H2-backed integration tests. The latest checks cover OTP, password, logout/session revocation, terminated accounts, signed JWT format, service authentication, resource entitlements, PDF previews, and payment reconciliation. A runtime dependency re-scan covered 181 Maven coordinates; the JJWT library remains on the latest available version with strict application-side signed-token format and compression controls. Frontend production dependency audit previously reported zero known vulnerabilities. These are not substitutes for full production integration or security certification.
+The current source review covers 11 REST controllers and 8 frontend API modules. The latest local gateway tests and downstream HTTP perimeter tests exercised 117 distinct controller method/path mappings with both missing and forged service credentials. All seven backend modules package successfully with the supported Spring Boot 4.2.1 / Spring Cloud 2026.0.1 release train. The final cross-module focused Maven run passed 61 tests, followed by two additional free-quota regression checks and successful access-service packaging. An earlier full packaging pass included seven H2-backed integration tests. The latest checks cover OTP, password, logout/session revocation, terminated accounts, signed JWT format, service authentication, resource entitlements, PDF previews, and payment reconciliation. A runtime dependency re-scan covered 181 Maven coordinates; the JJWT library remains on the latest available version with strict application-side signed-token format and compression controls. Frontend production dependency audit previously reported zero known vulnerabilities. These are not substitutes for full production integration or security certification.
 
-Login-attempt throttling is per auth-service instance; distributed deployments require shared throttling and appropriate trusted proxy configuration. Before release, validate MySQL database migrations, cross-service paths, secrets, HTTPS, and real staging API workflows. The MySQL-backed end-to-end environment could not be started in the isolated test sandbox. Automatic Git-based build settings are disabled at repository level; confirm hosting integrations separately.
+Free reading quota checks deny access temporarily if usage verification is unavailable. Login-attempt throttling is per auth-service instance; distributed deployments require shared throttling and appropriate trusted proxy configuration. Before release, validate MySQL database migrations, cross-service paths, secrets, HTTPS, and real staging API workflows. The MySQL-backed end-to-end environment could not be started in the isolated test sandbox. Automatic Git-based build settings are disabled at repository level; confirm hosting integrations separately.
 
 ### 9.1 Security Operation Code Traceability Table
 
@@ -2625,9 +2625,9 @@ Current tracked application source, configuration, tests and documentation (incl
 | Metric | Quantity |
 | :--- | ---: |
 | **Files** | 253 |
-| **Physical lines** | 62,213 |
-| **Whitespace-delimited words** | 226,109 |
-| **Text characters** | 3,400,629 |
+| **Physical lines** | 62,233 |
+| **Whitespace-delimited words** | 226,176 |
+| **Text characters** | 3,401,882 |
 | **Directories** | 108 |
 
 ### 17.3 Breakdown by File Extension
@@ -2636,14 +2636,14 @@ Current tracked application source, configuration, tests and documentation (incl
 | :--- | ---: | ---: | ---: | ---: |
 | `.css` | 5 | 909 | 2,053 | 20,333 |
 | `.html` | 1 | 30 | 68 | 883 |
-| `.java` | 96 | 12,989 | 53,814 | 682,345 |
+| `.java` | 96 | 13,009 | 53,881 | 683,598 |
 | `.js` | 22 | 5,242 | 23,755 | 784,406 |
 | `.json` | 3 | 6,140 | 11,733 | 183,169 |
 | `.jsx` | 100 | 35,008 | 127,769 | 1,647,393 |
 | `.md` | 5 | 535 | 4,274 | 34,078 |
 | `.xml` | 8 | 564 | 610 | 20,814 |
 | `.yml / .yaml` | 13 | 796 | 2,033 | 27,208 |
-| **Total** | 253 | 62,213 | 226,109 | 3,400,629 |
+| **Total** | 253 | 62,233 | 226,176 | 3,401,882 |
 
 ### 17.4 Academic Catalog Categories & Curated Disciplines
 
