@@ -57,7 +57,7 @@ export default function FAQ() {
     },
     {
       question: 'What happens if my payment UTR is pending review?',
-      answer: 'UPI payments with a valid 12-digit bank UTR instantly unlock an automated 12-Hour Provisional Grace Period, giving you immediate access to all premium tier resources while statements are reconciled. During this window, our billing desk audits the transaction. Once confirmed, your subscription is marked as fully verified. If a submitted UTR is found invalid or rejected upon grace period expiration, access seamlessly reverts to the Free Academic Plan.',
+      answer: 'Submit the 12-digit bank UTR for verification. Your selected paid plan activates only after the transaction is confirmed against bank records. Existing verified access remains unchanged while payment is under review.',
     },
     {
       question: 'What academic subject categories are available on Zyndex?',

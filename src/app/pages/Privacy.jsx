@@ -28,7 +28,7 @@ export default function Privacy() {
       content: [
         {
           subtitle: 'Personal Information & Roles',
-          text: 'Name, email address, password hash, and user role selection (Student, Teacher / Educator, Researcher, Professional, or General Reader). Optional profile details such as college/university affiliations or profession for customized recommendations. We DO NOT collect or store payment card secrets, CVVs, or net banking passwords—all subscription transactions are conducted through direct merchant UPI with 12-digit UTR reference validation. During the 12-hour provisional grace period, transactional state is audited in an encrypted audit ledger until bank reconciliation completes.'
+          text: 'Name, email address, password hash, and user role selection (Student, Teacher / Educator, Researcher, Professional, or General Reader). Optional profile details such as college/university affiliations or profession for customized recommendations. We DO NOT collect or store payment card secrets, CVVs, or net banking passwords—all subscription transactions are conducted through direct merchant UPI with 12-digit UTR reference validation. Payment status is recorded while bank reconciliation is pending.'
         },
         {
           subtitle: 'Account & Reading Telemetry',

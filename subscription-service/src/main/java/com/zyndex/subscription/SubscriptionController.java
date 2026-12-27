@@ -391,7 +391,7 @@ public class SubscriptionController {
         if (role == null || !role.equalsIgnoreCase("admin") || email == null || !email.equalsIgnoreCase(mainAdminEmail)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "Primary Admin privileges required.");
         }
-        String action = body.get("action") != null ? String.valueOf(body.get("action")) : "CONFIRM";
+        String action = body.get("action") != null ? String.valueOf(body.get("action")) : "";
         String adminUtr = body.get("utr") != null ? String.valueOf(body.get("utr")) : null;
         String note = body.get("note") != null ? String.valueOf(body.get("note")) : null;
 

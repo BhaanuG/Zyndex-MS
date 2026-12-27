@@ -536,7 +536,7 @@ export default function PaymentPage() {
               <div>
                 <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300 uppercase tracking-wider mb-3">
                   <span className="size-2 rounded-full bg-amber-500 animate-pulse" />
-                  Under Admin Verification • 12-Hour Grace Period Active
+                  Under Admin Verification • Payment Pending
                 </span>
                 <h2 className="text-2xl md:text-3xl font-black text-slate-900 tracking-tight mt-2">
                   Payment Verification On Hold
@@ -548,25 +548,25 @@ export default function PaymentPage() {
               </p>
             </div>
 
-            {/* 12-Hour Provisional Access Card with Generous Spacing */}
+            {/* Pending Bank Verification Card */}
             <div className="p-6 bg-gradient-to-br from-orange-50/90 via-amber-50/70 to-amber-50/40 border border-orange-200/90 rounded-2xl text-left text-xs text-orange-950 space-y-4 shadow-2xs">
               <div className="flex items-center gap-2.5 font-bold text-sm text-orange-900 pb-2 border-b border-orange-200/60">
                 <div className="p-1.5 bg-orange-100 rounded-lg text-orange-600">
                   <Clock className="size-4" />
                 </div>
-                <span>12-Hour Provisional Access Granted</span>
+                <span>Bank Verification Pending</span>
               </div>
 
               <p className="leading-relaxed text-slate-800 font-medium">
-                You do not have to wait! You have been granted <strong className="text-orange-950 font-bold">12 hours of provisional access</strong> to your selected plan right now.
+                Your transaction reference has been received. <strong className="text-orange-950 font-bold">Your new plan activates after bank verification.</strong>
               </p>
 
               <div className="space-y-2 pt-1 border-t border-orange-200/50 text-slate-600 leading-relaxed text-[11.5px]">
                 <p>
-                  Before this 12-hour grace period ends, the administrator will verify your UTR in the bank statement.
+                  The administrator will verify your UTR against the bank statement.
                 </p>
                 <p>
-                  If approved, your full 30-day subscription will continue without interruption. If declined or expired, your account will smoothly revert back to the Free tier.
+                  If approved, your new subscription will activate. If declined, your existing verified subscription remains unchanged.
                 </p>
               </div>
             </div>
@@ -941,7 +941,7 @@ export default function PaymentPage() {
                     <ShieldCheck className="size-4 text-emerald-600" />
                     Recommended Fast Alternative:
                   </p>
-                  <p>Switch to the <strong>UPI / QR</strong> tab to scan and pay from Google Pay, PhonePe, Paytm, or BHIM with instant 12-hour grace period access.</p>
+                  <p>Switch to the <strong>UPI / QR</strong> tab to scan and pay from Google Pay, PhonePe, Paytm, or BHIM and submit your UTR for verification.</p>
                 </div>
                 <div className="pt-2 flex flex-col sm:flex-row gap-3">
                   <button

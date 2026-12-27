@@ -89,6 +89,15 @@ public class DbInitializer implements CommandLineRunner {
         addUniqueIndexIfNotExists("payments", "uq_gateway_event", "gateway_event_id");
         addUniqueIndexIfNotExists("payments", "uq_payment_order_id", "order_id");
 
+        // A bank reference cannot be reused, even if a payment is later declined.
+        jdbc.execute("""
+                CREATE TABLE IF NOT EXISTS payment_utr_claims (
+                  utr VARCHAR(12) NOT NULL PRIMARY KEY,
+                  payment_id VARCHAR(100) NOT NULL,
+                  claimed_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+                )
+                """);
+
         // 4. Create payment_webhook_deliveries table for deduplication and retry idempotency
         jdbc.execute("""
                 CREATE TABLE IF NOT EXISTS payment_webhook_deliveries (
