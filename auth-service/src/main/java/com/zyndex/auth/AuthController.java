@@ -426,48 +426,32 @@ class AuthController {
 
     @PostMapping("/logout")
     Map<String, Object> logout(HttpServletRequest request, @RequestBody(required = false) Map<String, Object> body) {
+        Map<String, Object> user = auth.requireUser(request);
+        long userId = AuthSupport.number(user.get("id"));
+
+        // Revoke the bearer session at the authoritative account record before reporting success.
+        int revoked = jdbc.update("""
+                UPDATE users SET session_token_version = session_token_version + 1,
+                    session_invalidation_reason = 'USER_REVOKED_OTHER_SESSIONS', last_active_at = NULL
+                WHERE id = ?
+                """, userId);
+        if (revoked != 1) {
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "Session is no longer available.");
+        }
+
+        // Telemetry is secondary; a failure here must not undo successful JWT revocation.
+        String email = AuthSupport.str(user.get("email")).trim().toLowerCase(java.util.Locale.ROOT);
         try {
-            Map<String, Object> user = auth.user(request);
-            String clientProvidedIp = body != null ? AuthSupport.str(body.get("clientIp")) : request.getHeader("X-Client-IP");
-            String clientIp = AuthSupport.getClientIp(request, clientProvidedIp);
-            String deviceToken = body != null ? AuthSupport.str(body.get("deviceToken")).trim() : "";
-
-            if (user != null) {
-                String email = AuthSupport.str(user.get("email")).trim().toLowerCase();
-                if (!deviceToken.isBlank()) {
-                    jdbc.update("""
-                            UPDATE trusted_devices 
-                            SET is_active = FALSE,
-                                logged_out_at = NOW(),
-                                last_active_at = NOW(),
-                                total_active_seconds = GREATEST(0, TIMESTAMPDIFF(SECOND, trusted_at, NOW()))
-                            WHERE LOWER(email) = LOWER(?) AND device_token = ? AND is_active = TRUE
-                            """, email, deviceToken);
-                } else {
-                    jdbc.update("""
-                            UPDATE trusted_devices 
-                            SET is_active = FALSE,
-                                logged_out_at = NOW(),
-                                last_active_at = NOW(),
-                                total_active_seconds = GREATEST(0, TIMESTAMPDIFF(SECOND, trusted_at, NOW()))
-                            WHERE LOWER(email) = LOWER(?) AND is_active = TRUE
-                            """, email);
-                }
-
-                // Check if any other active trusted devices remain; if none, clear last_active_at
-                Integer remainingActive = jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM trusted_devices WHERE LOWER(email) = LOWER(?) AND is_active = TRUE",
-                        Integer.class, email);
-                if (remainingActive == null || remainingActive == 0) {
-                    jdbc.update("UPDATE users SET last_active_at = NULL WHERE id = ?", user.get("id"));
-                }
-
-                jdbc.update(
+            jdbc.update("""
+                    UPDATE trusted_devices SET is_active = FALSE,
+                        logged_out_at = NOW(), last_active_at = NOW(),
+                        total_active_seconds = GREATEST(0, TIMESTAMPDIFF(SECOND, trusted_at, NOW()))
+                    WHERE (user_id = ? OR LOWER(email) = LOWER(?)) AND is_active = TRUE
+                    """, userId, email);
+            jdbc.update(
                     "INSERT INTO system_logs (timestamp, service, level, action, actor_email, details, ip_address, status) " +
                     "VALUES (NOW(), 'AUTH-SERVICE', 'INFO', 'USER_LOGOUT', ?, 'User terminated session and logged out.', ?, 'SUCCESS')",
-                    user.get("email"), clientIp
-                );
-            }
+                    email, AuthSupport.getClientIp(request));
         } catch (Exception ignored) {}
         return Map.of("message", "Logged out successfully.");
     }
