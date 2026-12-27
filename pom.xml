@@ -33,6 +33,12 @@
 
     <dependencyManagement>
         <dependencies>
+            <!-- Explicit patched versions override older transitive Eureka dependencies. -->
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>33.8.0-jre</version>
+            </dependency>
             <!-- Spring Boot BOM -->
             <dependency>
                 <groupId>org.springframework.boot</groupId>
